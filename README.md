@@ -152,6 +152,24 @@ invoice-volume series; no value was copied, scaled or shifted from real data. Th
 in the paper's case study is not included, and the paper reports only scale-free accuracy measures
 from it. `.gitignore` blocks `private/` folders and spreadsheet files as a safety net.
 
+## Validation on public data
+
+Two building blocks were also tested on public data (scripts in `experiments/`):
+
+- **Point combination on M4** (`run_m4.py`, all 48,000 monthly series, horizon 18). DACC+ reaches
+  OWA 0.880 (sMAPE 12.61, MASE 0.942) against 0.907 for the Theta benchmark and 0.915 for Comb;
+  Wilcoxon p < 1e-10. A single damped ETS has a slightly lower MASE (0.931), Comb is better on the
+  Finance and Industry subsets, and SimPrior alone is worse than Naive2 (OWA 1.021) but still helps
+  inside the combination (DACC 0.893 -> DACC+ 0.880). Data: `Dataset/` of
+  github.com/Mcompetitions/M4-methods.
+- **Nowcasting on a real reporting triangle** (`run_delay_public.py`, German COVID-19
+  hospitalisations, 23 series, 15,525 weekly nowcasts). The chain-ladder nowcast cuts the error of the
+  latest week from 35% (raw partial count) to 6.6%; fusing it with a model forecast makes it worse
+  (7.6%), because a forecast of an epidemic curve 5+ weeks ahead is poor. Fusion helps only when the
+  model forecast is competitive with the nowcast. Data:
+  `data-truth/COVID-19/COVID-19_hospitalizations_preprocessed.csv` of
+  github.com/KITmetricslab/hospitalization-nowcast-hub.
+
 ## Honest notes
 
 * The simulation was designed by the author and may favour the proposed method.

@@ -41,7 +41,15 @@ the same ordering holds in a pseudo-real-time replay (MAPE 3.9\% for DACC+,
 4.4\% for DACC, 6.1\% for selection), and replacing the weakest member of an
 operational four-model average by SimPrior lowered its back-test error from
 3.6\% to 3.2\%; with so few origins none of the real-data differences is
-statistically significant. Code and a synthetic surrogate data set are released.
+statistically significant. On public data, the point combination
+generalises: on all 48,000 monthly series of the M4 competition DACC+
+reaches an overall weighted average (OWA) of 0.880 against 0.907 for the
+Theta benchmark and 0.915 for Comb (Wilcoxon $p<10^{-10}$), although
+SimPrior alone is worse than Naive2 there. On a public reporting triangle
+of German COVID-19 hospitalisations, the chain-ladder nowcast cuts the
+error of the latest week from 35\% to 6.6\%, but fusing it with a model
+forecast makes it worse (7.6\%): fusion pays only when the model forecast
+is competitive. Code and a synthetic surrogate data set are released.
 \end{abstract}
 
 \section{Introduction}
@@ -99,6 +107,9 @@ This paper makes four modest contributions.
 \item We report a case study on a real AP invoice series with scale-free
   metrics only, including a pseudo-real-time replay of the upload process,
   and state plainly where the evidence is weak.
+\item We test the components on public data: the point combination on
+  all 48,000 M4 monthly series, and the nowcasting and fusion steps on a
+  real reporting triangle with 15,500 nowcasts, including where they fail.
 \item We release the code, a synthetic surrogate data set and all
   experiment scripts.
 \end{itemize}
@@ -495,6 +506,121 @@ months and the fitted logistic curve.}
 \label{fig:delay}
 \end{figure}
 
+
+\section{Validation on Public Data}
+\label{sec:public}
+
+The simulation is ours and the case study is one series, so we tested the
+two building blocks separately on public data that anyone can download.
+
+\paragraph{Point combination on M4.} We ran every model on all 48,000
+monthly series of the M4 competition \citep{makridakis2020m4} with the
+official horizon of 18 months, next to the organisers' benchmarks
+(Naive2, SES, Holt, Damped, their combination Comb, and Theta), re-implemented
+from their definitions. Our Naive2 reproduces the published values
+exactly (sMAPE 14.427, MASE 1.063), and our Theta and Comb are within 0.1
+sMAPE points of the published ones. M4 has no business-day calendar, so
+SimPrior receives a constant business-day input; the series come from six
+domains and are much longer than ours (median 202 months), so this is an
+out-of-domain test for SimPrior.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+Method & sMAPE & MASE & OWA \\
+\midrule
+\textbf{DACC+} (4 members) & \textbf{12.61} & 0.942 & \textbf{0.880} \\
+ETS (damped, log) & 12.89 & \textbf{0.931} & 0.885 \\
+DACC (3 members) & 12.69 & 0.964 & 0.893 \\
+Theta (M4 benchmark) & 13.01 & 0.970 & 0.907 \\
+Damped (M4 benchmark) & 13.35 & 0.960 & 0.914 \\
+Comb (M4 benchmark) & 13.37 & 0.960 & 0.915 \\
+SES & 13.62 & 1.020 & 0.952 \\
+Naive2 & 14.43 & 1.063 & 1.000 \\
+SimPrior alone & 14.30 & 1.116 & 1.021 \\
+Seasonal naive & 15.99 & 1.260 & 1.146 \\
+\bottomrule
+\end{tabular}
+\caption{All 48,000 M4 monthly series, horizon 18. OWA is relative to
+Naive2 (lower is better).}
+\label{tab:m4}
+\end{table}
+
+Table~\ref{tab:m4} shows that the combination transfers: DACC+ has the
+lowest sMAPE and OWA of all methods we ran, 3.1\% lower sMAPE and 2.9\%
+lower MASE than Theta, which won the M3 competition, and 5.7\% / 1.9\%
+lower than Comb, the M4 reference combination (each Wilcoxon signed-rank
+$p<10^{-10}$; DACC+ is better on 54\% of the series against either). Adding SimPrior to
+DACC lowers OWA from 0.893 to 0.880 ($p<10^{-10}$, better on 55\% of the
+series) even though SimPrior alone is worse than Naive2 on MASE: it errs
+in a different direction from the statistical members, which is what a
+combination needs. The gains are not uniform. A single damped ETS has a
+lower MASE than DACC+ (0.931 vs 0.942), and on the Finance and Industry
+subsets Comb has a lower OWA than DACC+ (0.887 vs 0.898 and 0.915 vs
+0.941), while DACC+ is best on Micro, Macro, Demographic and Other.
+Learned M4 entries reached lower errors than any method here; our claim
+is only that the simple combination beats the standard statistical
+benchmarks.
+
+\paragraph{Nowcasting and fusion on a real reporting triangle.} The
+archived data vintages we had hoped to use (ALFRED, the Philadelphia Fed
+real-time data set) could not be downloaded from our environment. We
+used instead a public data set with exactly the structure of the invoice
+problem: the reporting triangle of COVID-19 hospitalisations in Germany
+curated by the German Hospitalization Nowcast Hub
+\citep{wolffram2023collaborative}, which records for every reference day
+how many cases were added 0, 1, \dots, 80 days later. We summed days into
+weeks and, every week from September 2021 to August 2024, estimated the
+final count of the last five weeks for 23 series (Germany, its 16 states
+and six age groups), 15,525 nowcasts in all, using only what had been
+reported by then. We compare the raw reported count, a model forecast
+from mature weeks only (``drop'': damped ETS and Theta averaged on log
+counts; a week is mature 35 days after it ends), the chain-ladder nowcast
+used inside DACC (volume-weighted development factors on a 7-day lag grid
+from the last ten weeks), and the fused estimate (inverse-variance weights
+on the log scale, each variance from the method's own past errors at the
+same lag). The truth is the count reported within 84 days.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Weeks back & Raw & Drop & Chain-ladder & Fused \\
+\midrule
+0 (latest) & 35.0 & 60.6 & \textbf{6.6} & 7.6 \\
+1 & 11.7 & 51.0 & \textbf{3.0} & 3.3 \\
+2 & 6.3 & 39.4 & \textbf{1.9} & 2.0 \\
+4 & 2.7 & 14.5 & \textbf{0.9} & 1.0 \\
+All & 11.9 & 38.5 & \textbf{2.8} & 3.1 \\
+\midrule
+95\% coverage & -- & 0.83 & 0.86 & 0.87 \\
+\bottomrule
+\end{tabular}
+\caption{Nowcast error (weighted absolute percentage error, \%) on the
+German hospitalisation reporting triangle, 23 series, 15,525 nowcasts.}
+\label{tab:delay}
+\end{table}
+
+Table~\ref{tab:delay} separates the two steps. The chain-ladder nowcast
+is what matters: it cuts the error of the latest week from 35\% (using the
+partial count as it is) to 6.6\%, and of all five weeks from 11.9\% to
+2.8\%. Fusion with the model forecast does not help here; it makes the
+nowcast worse at every lag (2.8\% to 3.1\% overall; the fused estimate
+is closer on only 45\% of the nowcasts, Wilcoxon $p<10^{-40}$). The
+reason is visible in the ``drop'' column: an epidemic curve forecast five
+or more weeks ahead is very poor (38.5\% error), so the model has almost
+nothing to add, and its errors are not independent of the nowcast's,
+which inverse-variance weighting assumes. On the invoice series the
+situation is the reverse: the series is smooth, the model forecast is
+only one or two months ahead and accurate, and the nowcast of a
+half-uploaded month is the noisier input. Fusion should therefore be used
+when the model forecast is competitive with the nowcast, and a gate that
+checks this on past errors is a natural extension. The intervals of all
+methods are too narrow on this volatile series (86--87\% coverage for a
+nominal 95\%).
+
 \section{Discussion}
 
 The practical message is short. (1) With three years of monthly data,
@@ -511,7 +637,9 @@ own.
 
 \paragraph{What would make the evidence stronger.} The simulation is
 designed by us and could favour our method; the case study is a single
-series with 32 mature months. Stronger evidence would require many real
+series with 32 mature months. Section~\ref{sec:public} answers part of
+this with public data (the combination holds up on M4; the fusion step
+does not on an epidemic reporting triangle). Stronger evidence would require many real
 series with their upload logs (e.g.\ several departments or clients),
 archived data vintages so that the real-time replay does not need a
 simulated delay process, and comparison with Bayesian nowcasting models
@@ -542,7 +670,13 @@ replay re-creates the upload process from a fitted curve instead of
 archived vintages. Conformal intervals assume that past errors are
 representative of future ones, which failed on the real series during a
 slowdown. The method forecasts from history only and cannot anticipate
-business events such as new or lost clients.
+business events such as new or lost clients. On public data, SimPrior
+alone was worse than simple benchmarks (its prior is narrow and built for
+invoice-like series), DACC+ did not win on every M4 domain, and the fusion
+step lost to the plain chain-ladder nowcast on a volatile reporting
+triangle; the public tests use data sets that we did not choose to suit
+the method, but they cover the combination and the nowcast separately,
+not the full pipeline on business data.
 
 \section*{Ethics and Data Statement}
 The real series belongs to the author's employer and is not released.
