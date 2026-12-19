@@ -40,7 +40,8 @@ an oracle that knows the final counts. On a proprietary 35-month AP series
 the same ordering holds in a pseudo-real-time replay (MAPE 3.9\% for DACC+,
 4.4\% for DACC, 6.1\% for selection), and replacing the weakest member of an
 operational four-model average by SimPrior lowered its back-test error from
-3.6\% to 3.2\%; with so few origins none of the real-data differences is
+3.6\% to 3.2\%, the same error as the pretrained foundation model
+Chronos-3 (3.2\%); with so few origins none of the real-data differences is
 statistically significant. On public data, the point combination
 generalises: on all 48,000 monthly series of the M4 competition DACC+
 reaches an overall weighted average (OWA) of 0.880 against 0.907 for the
@@ -488,6 +489,47 @@ reaches 3.6\% MAPE on the same 33 forecasts (Table~\ref{tab:case}, C).
 Replacing its weakest member, the growth rule, by SimPrior lowers this to
 3.2\%; in the simulation the same swap lowers MASE from 0.648 to 0.623
 (win rate 63\%, $p<10^{-9}$). This is the variant now used in practice.
+
+\paragraph{Against a pretrained foundation model.} We also ran a large
+pretrained forecaster on the same 33 forecasts (8 origins, 1--6 months
+ahead): Chronos-3 \citep{ansari2024chronos,ansari2025chronos2} in its small
+size (\texttt{amazon/chronos-3-small}, official
+\texttt{chronos-forecasting} 3.0 package), used zero-shot with its median
+forecast. The two are indistinguishable (Table~\ref{tab:chronos}): MAPE
+3.20\% for Chronos and 3.23\% for the four-model average, which is closer
+on 17 of the 33 forecasts and has the lower mean error at 3 of the 8
+origins (Wilcoxon $p=0.31$ over origins, $p=0.87$ over forecasts; sign
+test $p=0.73$). Our average is slightly better one, three and four months
+ahead and Chronos is better five and six months ahead. Chronos ran 2.6\%
+high on average in the back-test, yet its full-year forecast for the
+coming year is about 5\% below ours, so the two would lead to different
+staffing plans even though their past errors are the same. We had planned
+to compare with ForecastPFN \citep{dooley2023forecastpfn}, the closest
+published relative of SimPrior, but the only official copy of its weights
+listed by the authors could no longer be downloaded, and we did not
+substitute another model under its name.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lcc}
+\toprule
+Months ahead & 4-model average & Chronos-3 (small) \\
+\midrule
+1 & \textbf{2.35} & 2.59 \\
+2 & 2.47 & \textbf{2.17} \\
+3 & \textbf{3.08} & 3.30 \\
+4 & \textbf{3.71} & 3.88 \\
+5 & 4.44 & \textbf{4.22} \\
+6 & 5.21 & \textbf{4.58} \\
+\midrule
+All (33 forecasts) & 3.23 & \textbf{3.20} \\
+\bottomrule
+\end{tabular}
+\caption{Real series: MAPE (\%) of the operational four-model average
+(ETS, SARIMA, Theta, SimPrior) and of a pretrained foundation model on the
+same back-test. No difference is significant.}
+\label{tab:chronos}
+\end{table}
 
 \begin{figure}[t]
 \centering
