@@ -39,7 +39,7 @@ import pandas as pd  # noqa: E402
 import nb_engine  # noqa: E402
 
 APP_NAME = "发票量预测 Invoice Volume Forecast"
-VERSION = "1.0 (2026-12)"
+VERSION = "1.1 (2026-12)"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 IDLE_EXIT_SECONDS = 4 * 3600
 RESULTS: dict = {}
@@ -67,6 +67,7 @@ def example_data() -> str:
 # --------------------------------------------------------------------------------------------- page
 
 CSS = """
+figure{margin:18px 0 26px}figure img{max-width:100%;border:1px solid #e5e7eb;border-radius:6px}.cap{margin:6px 0 0;font-size:14px}
 body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;max-width:980px;margin:24px auto;
 padding:0 18px;color:#1f2328;line-height:1.55}
 h1{font-size:24px;margin:.2em 0}h2{font-size:19px;margin-top:1.6em;border-bottom:1px solid #d0d7de;padding-bottom:4px}
@@ -133,24 +134,24 @@ def _fmt_pct(v):
     return "–" if pd.isna(v) else f"{v:.1%}"
 
 
-def chart_png(ns) -> str:
-    y, skipped, fc = ns["y"], ns["skipped"], ns["fc"]
-    idx = pd.to_datetime(fc["month"] + "-01")
-    plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.alpha": 0.3})
-    fig, ax = plt.subplots(figsize=(10, 4.4), dpi=110)
-    ax.plot(y.index, y.values, color="black", lw=1.6, label="Complete months (used)")
-    if len(skipped):
-        ax.scatter(skipped.index.to_timestamp(), skipped.values, color="grey", marker="x",
-                   label="Not complete yet (not used)")
-    ax.fill_between(idx, fc["lower95"], fc["upper95"], color="#c8553d", alpha=0.15, label="95% range")
-    ax.plot(idx, fc["forecast"], color="#c8553d", lw=2, label="Forecast (average of 4 methods)")
-    ax.set_ylabel("Invoices per month")
-    ax.set_title("Invoice volume: history and forecast")
-    ax.legend(fontsize=8, loc="upper left")
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight")
-    plt.close(fig)
-    return base64.b64encode(buf.getvalue()).decode()
+def charts_html(ns, zh_on=True, en_on=True) -> str:
+    """The six management charts (same code as the Colab notebooks), embedded as images."""
+    import mgmt_charts
+    part = ns["skipped"].copy()
+    part.index = part.index.to_timestamp()
+    fc = ns["fc"].copy()
+    fc["month"] = pd.to_datetime(fc["month"] + "-01")
+    blocks = []
+    for name, fig, cap_zh, cap_en in mgmt_charts.management_charts(
+            ns["y"], part, None, fc, ns["bt"], ns["board"], ns["BEST"], ns["as_of"]):
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", bbox_inches="tight")
+        plt.close(fig)
+        cap = (f"<p class='cap'>{html.escape(cap_zh)}</p>" if zh_on else "") + \
+              (f"<p class='cap muted'>{html.escape(cap_en)}</p>" if en_on else "")
+        blocks.append(f"<figure><img alt='{html.escape(name)}' "
+                      f"src='data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}'>{cap}</figure>")
+    return "\n".join(blocks)
 
 
 def comparison(ns) -> pd.DataFrame:
@@ -308,7 +309,7 @@ those by hand. Re-run each month once the data is complete.</p>"""
 <p class='muted'>数据截至 Data as of {meta['as_of']} · 生成 Generated {meta['generated']} · 版本 {VERSION}</p>
 <h2>一句话结论 Headline</h2><div class='headline'>{headline}</div>
 <h2>给管理层的摘要 Management summary</h2><div class='summary'>{summ}</div>
-<h2>图表 Chart</h2><img alt='chart' src='data:image/png;base64,{chart_png(ns)}'>
+<h2>图表 Charts</h2>{charts_html(ns, zh_on, en_on)}
 <h2>预测明细 Forecast table</h2>{fc_table}
 <h2>技术报告（写给不懂技术的读者）Technical report for non-technical readers</h2>
 {tz if zh_on else ''}{te if en_on else ''}
@@ -419,12 +420,17 @@ def selftest(outdir: str) -> int:
     os.makedirs(outdir, exist_ok=True)
     t = time.time()
     ns, meta = compute(example_data(), "2023-11-24", 60, "2024-12", "both")
+    rep = report_html(ns, meta)
+    n_fig = rep.count("<figure>")
+    if n_fig < 6:
+        print(f"SELFTEST FAILED: only {n_fig} charts in the report")
+        return 1
     with open(os.path.join(outdir, "report.html"), "w", encoding="utf-8") as fh:
-        fh.write(report_html(ns, meta))
+        fh.write(rep)
     with open(os.path.join(outdir, "forecast.csv"), "wb") as fh:
         fh.write(forecast_csv(ns))
     tot = ns["fc"][ns["fc"]["month"].str[:4] == "2024"]["forecast"].sum()
-    line = f"SELFTEST OK method={ns['BEST']} total2024={tot:.0f} seconds={time.time() - t:.1f}"
+    line = f"SELFTEST OK method={ns['BEST']} total2024={tot:.0f} charts={n_fig} seconds={time.time() - t:.1f}"
     print(line)
     with open(os.path.join(outdir, "selftest.txt"), "w", encoding="utf-8") as fh:
         fh.write(line + "\n")

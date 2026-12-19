@@ -23,7 +23,8 @@ Mac：
 使用：
   1. 从 Excel 复制两列（月份、发票张数）粘贴到框里，每行一个月，例如 2023-01  6570。
   2. 填"取数日期"，点"开始预测"，等 10 到 40 秒。
-  3. 结果页可以"下载报告"（HTML 文件，用浏览器打开，可以打印或另存为 PDF）和"下载预测表"（CSV，Excel 能打开）。
+  3. 结果页有 6 张图（全貌、逐年对比、每年合计、明年每月、回测准确度、预测回看），每张下面有中文说明。
+     可以"下载报告"（HTML 文件，图都在里面，用浏览器打开，可以打印或另存为 PDF）和"下载预测表"（CSV，Excel 能打开）。
   4. 用完点页面上的"退出"。（Windows 也可以直接关掉黑色窗口。）
 
 结果和 Colab 笔记本 "Invoice Volume Simple Forecast" 一致（同一套代码）。
@@ -38,5 +39,5 @@ Mac: unzip, then right-click InvoiceForecast.app → Open → Open. If macOS say
 System Settings → Privacy & Security and click "Open Anyway". Use the AppleSilicon build on M-series Macs and the
 Intel build on older Macs.
 
-The app opens a page in your browser. Paste the monthly counts, set the data date, press Forecast, then download the
-report (HTML; print or save as PDF) and the forecast table (CSV). Press Quit when done.
+The app opens a page in your browser. Paste the monthly counts, set the data date, press Forecast, then read the six charts
+(each with a caption) and download the report (HTML with the charts; print or save as PDF) and the forecast table (CSV). Press Quit when done.
