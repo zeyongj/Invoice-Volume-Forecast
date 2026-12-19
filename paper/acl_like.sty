@@ -1,0 +1,30 @@
+% acl_like.sty -- a minimal look-alike of the *ACL two-column format
+% (A4, Times, 11pt, 2.5cm margins, 0.6cm column gap, centred bold title).
+% For an actual submission, replace with the official acl.sty from
+% https://github.com/acl-org/acl-style-files (same document structure).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{acl_like}[2026/12/19]
+\RequirePackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm,columnsep=0.6cm]{geometry}
+\RequirePackage{mathptmx}
+\RequirePackage[T1]{fontenc}
+\RequirePackage{microtype}
+\RequirePackage[hidelinks]{hyperref}
+\RequirePackage[round]{natbib}
+\setlength{\parindent}{1em}
+\renewcommand{\maketitle}{\par
+  \begingroup
+  \twocolumn[{%
+    \centering
+    {\Large\bfseries \@title\par}\vskip 1.5em
+    {\large\bfseries \@author\par}\vskip 2em
+  }]
+  \endgroup}
+\renewenvironment{abstract}{%
+  \begin{center}{\large\bfseries Abstract}\end{center}\vspace{-0.6em}
+  \small\list{}{\leftmargin=0.6cm\rightmargin=0.6cm}\item\relax}{\endlist}
+\renewcommand\section{\@startsection{section}{1}{\z@}{-2.0ex plus -0.5ex minus -.2ex}%
+  {1.5ex plus 0.3ex minus .2ex}{\large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-1.8ex plus -0.5ex minus -.2ex}%
+  {0.8ex plus .2ex}{\normalsize\bfseries}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{1.0ex plus 0.5ex minus .2ex}{-1em}{\normalsize\bfseries}}
+\endinput

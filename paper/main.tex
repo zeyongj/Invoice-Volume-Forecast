@@ -1,0 +1,559 @@
+\documentclass[11pt,twocolumn]{article}
+\usepackage{acl_like}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+
+\title{When the Latest Months Are Incomplete:\\ Delay-Aware Nowcasting and Conformal Forecast\\ Combination for Short Operational Count Series}
+\author{Zeyong Jin}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Back-office teams plan staffing from monthly document volumes, such as the
+number of supplier invoices an accounts-payable (AP) department processes.
+These series are short (often fewer than 40 months), they change slope as
+the business grows and matures, and their most recent months are still
+incomplete when the data are pulled, because documents keep being uploaded
+for weeks after a month ends. Common practice drops the immature months
+and lets a back-test pick one model. We study a simple alternative,
+\emph{Delay-Aware Conformal Combination} (DACC): the incomplete months are
+nowcast from the upload triangle with a chain-ladder estimator whose
+uncertainty is measured by leave-one-month-out errors; each nowcast is
+fused with the model's own forecast by inverse-variance weighting; the
+point forecast is an equal-weight combination of three damped or
+mean-reverting models; and the prediction intervals are conformal
+quantiles of horizon-normalised back-test errors. We also propose
+\emph{SimPrior}, a global ridge forecaster pre-trained on thousands of
+simulated series from a broad prior over trend changes, seasonality,
+business-day effects and persistent noise; it needs no fitting on the
+target series and serves as a fourth member (DACC+). In a Monte Carlo study
+on 400 synthetic series, DACC lowers the mean absolute scaled error by
+15\% relative to back-test selection (win rate 68\%, Holm-adjusted
+$p<10^{-4}$) and attains nominal 95\% coverage; adding SimPrior lowers it
+by a further 1.7\% (win rate 61\%, $p<10^{-6}$). Inserting nowcasts
+naively is harmful (+15\% error), using incomplete counts as they are is
+worse (+28\%), and the fusion step closes about one quarter of the gap to
+an oracle that knows the final counts. On a proprietary 35-month AP series
+the same ordering holds in a pseudo-real-time replay (MAPE 3.9\% for DACC+,
+4.4\% for DACC, 6.1\% for selection), and replacing the weakest member of an
+operational four-model average by SimPrior lowered its back-test error from
+3.6\% to 3.2\%; with so few origins none of the real-data differences is
+statistically significant. Code and a synthetic surrogate data set are released.
+\end{abstract}
+
+\section{Introduction}
+
+Many operational forecasts are made from data that nobody would call
+``big''. An AP department that has digitised its workflow three years ago
+has about 36 monthly totals; a planner wants next year's volume, by month,
+with a range, to decide on hiring and on the capacity of outsourced
+scanning. Two features make this harder than a textbook exercise.
+
+First, the series is short and non-stationary. Volume tends to grow with
+the client portfolio and then flatten as the portfolio matures, so a
+model that extrapolates the average historical slope over-forecasts
+exactly when growth slows down. With 24--36 observations there is little
+room to learn which model is right, and the winner of a back-test is
+largely an accident of the evaluation window.
+
+Second, the most recent months are \emph{right-truncated}. Documents
+belonging to a month are uploaded over several weeks around and after the
+month end. On the day the data are pulled, the current month may be half
+complete, the previous month 90\% complete and the one before almost
+final. Analysts know this and usually discard every month younger than
+some maturity threshold (we use 60 days). The cost is that the
+forecaster no longer sees the last two or three months, which are the
+most informative about a change in trend, and must forecast two or three
+steps further ahead.
+
+The same structure appears in epidemiological surveillance, where it is
+handled by \emph{nowcasting} reporting delays
+\citep{lawless1994adjustments,hohle2014bayesian,mcgough2020nowcasting},
+in insurance reserving through the chain-ladder
+\citep{mack1993distribution}, and in macroeconomics through data revisions
+and real-time data sets \citep{aruoba2008data,giannone2008nowcasting}.
+It has received little attention in operational forecasting of business
+volumes, where the go-to tools are exponential smoothing, ARIMA and
+back-test selection.
+
+This paper makes four modest contributions.
+\begin{itemize}
+\item We frame monthly document-volume forecasting as forecasting with
+  right-truncated observations and describe a light-weight pipeline
+  (DACC) that combines a chain-ladder nowcast, an inverse-variance fusion
+  of the nowcast with the forecast, an equal-weight combination of damped
+  models and horizon-wise conformal intervals.
+\item We show, in a 400-series Monte Carlo study designed to mimic the
+  setting, that most of the gain comes from replacing back-test selection
+  by combination; that plugging point nowcasts into the training series
+  \emph{hurts}; and that fusing the nowcast with the forecast recovers a
+  small, consistent part of the value of knowing the final counts.
+\item We introduce SimPrior, a small domain-specific ``foundation''
+  forecaster: one ridge regression per horizon, trained once on
+  simulated series and applied to the target series without refitting.
+  Added to the combination it improves accuracy in the simulation and on
+  the real series.
+\item We report a case study on a real AP invoice series with scale-free
+  metrics only, including a pseudo-real-time replay of the upload process,
+  and state plainly where the evidence is weak.
+\item We release the code, a synthetic surrogate data set and all
+  experiment scripts.
+\end{itemize}
+
+\section{Related Work}
+
+\paragraph{Forecast combination.} Combining forecasts often beats
+selecting one \citep{bates1969combination,clemen1989combining}; the
+equal-weight average is hard to beat because estimated weights add
+variance \citep{smith2009simple}. Combinations dominated the M4 competition
+\citep{makridakis2020m4}, and pooling or combining is especially
+attractive when the selection signal is noisy
+\citep{kourentzes2019pooling,wang2023combinations}. Our members are the
+damped-trend model \citep{gardner1985damped,hyndman2008ets}, the Theta
+method \citep{assimakopoulos2000theta,hyndman2003unmasking} and a
+recency-weighted log-linear regression with a damped slope.
+
+\paragraph{Learning from synthetic series.} Pre-training forecasters on
+simulated data has recently been used for zero-shot forecasting with
+large neural models \citep{dooley2023forecastpfn,ansari2024chronos}, and
+meta-learning over many series can choose combination weights
+\citep{monteromanso2020fforma}. SimPrior applies the same idea at the
+smallest possible scale: a linear model whose prior is a simulator of the
+domain, so that it is cheap, transparent and cannot over-fit the target.
+
+\paragraph{Nowcasting reporting delays.} Counts that are reported with a
+delay can be completed by modelling the delay distribution
+\citep{lawless1994adjustments}; Bayesian versions smooth the counts over
+time \citep{hohle2014bayesian,mcgough2020nowcasting}. The chain-ladder used
+in insurance \citep{mack1993distribution} is the non-parametric
+counterpart. We borrow the chain-ladder, add a leave-one-month-out
+estimate of its predictive error, and study how a nowcast should enter a
+\emph{forecasting} model rather than how good the nowcast is on its own.
+
+\paragraph{Conformal prediction for time series.} Split-conformal
+intervals \citep{vovk2005algorithmic,angelopoulos2023gentle} have been
+adapted to sequential data \citep{stankeviciute2021conformal,xu2021conformal};
+exchangeability fails for time series, but the loss of coverage can be
+bounded \citep{barber2023beyond}. We use the simplest version: quantiles
+of rolling-origin errors, pooled across horizons after normalising by a
+fitted horizon profile.
+
+\paragraph{Evaluation.} We follow standard practice: rolling-origin
+evaluation \citep{tashman2000out}, the mean absolute scaled error
+\citep{hyndman2006another}, the interval score
+\citep{gneiting2007strictly}, the Diebold--Mariano test with the
+small-sample correction of \citet{harvey1997testing}, and Friedman and
+Wilcoxon tests across series \citep{demsar2006statistical}. See
+\citet{petropoulos2022forecasting} for a broad review.
+
+\section{Problem Setting}
+
+Let $Y_t$ be the final number of documents belonging to month
+$t=1,\dots,T$, and let $C_t(d)$ be the number uploaded by $d$ days after
+the end of month $t$ ($d$ may be negative). On the data date $\tau$, month
+$t$ is observed at lag $d_t=\tau-\mathrm{end}(t)$, so we see
+$C_t(d_t)\le Y_t$. Months with $d_t\ge D$ (the maturity threshold, 60
+days) are treated as final. In addition, an upload log records batches
+``$n$ documents of month $t$ uploaded between dates $a$ and $b$'', from
+which a piecewise-linear path $d\mapsto C_t(d)$ can be rebuilt by walking
+backwards from $C_t(d_t)$. The log is typically detailed only for the most
+recent months; older months show a few late batches. The task is to
+forecast $Y_{T+1},\dots,Y_{T+H}$ with prediction intervals.
+
+\section{Method: DACC}
+
+\paragraph{1. Chain-ladder nowcast.} On a grid of lags
+$g_0<\dots<g_K$ (from $-30$ to $90$ days) we interpolate every month's
+path and estimate pooled development factors
+$\hat f_k=\sum_t C_t(g_{k+1})/\sum_t C_t(g_k)$ over months observed at both
+lags. A month observed at lag $d_t$ is completed as
+$\hat Y_t = C_t(d_t)\prod_{k} \hat f_k$, using a geometric fraction of the
+first factor when $d_t$ falls inside an interval. The point estimate leaves
+month $t$ out of its own factors. For uncertainty we compute two
+quantities on the log scale: a month-level bootstrap in which each
+replicate uses one reference month's own development ratios (preserving
+the fact that a slow month is slow at every lag), and a
+\emph{jackknife predictive error}: for every complete reference month we
+pretend it is observed at lag $d_t$, nowcast it without itself and record
+the log error. We use the larger of the two standard deviations,
+$s_t$. Section~\ref{sec:results} shows that the bootstrap alone is badly
+over-confident.
+
+\paragraph{2. Fusion with the forecast.} A month that has barely started
+carries little information, and its nowcast can be wrong by 10\% or more.
+Instead of inserting $\hat Y_t$ into the training series, DACC first fits
+the combination (step~3) on mature months only, forecasts each immature
+month ($\tilde Y_t$, with back-test standard deviation $\sigma_{h}$ at the
+corresponding horizon) and combines the two estimates on the log scale,
+\begin{gather}
+\log \bar Y_t = w_t \log\hat Y_t + (1-w_t)\log \tilde Y_t,\\
+w_t=s_t^{-2}\big/\left(s_t^{-2}+\sigma_h^{-2}\right),
+\end{gather}
+a one-step Kalman-type update. Nearly complete months follow the nowcast
+($w_t\approx 1$); a month that is half uploaded leans on the model. The
+fused values then extend the training series.
+
+\paragraph{3. Equal-weight combination.} The point forecast is the
+arithmetic mean of three models fitted to log counts: (i) additive
+damped-trend exponential smoothing with additive seasonality,
+(ii) the Theta method on seasonally adjusted counts, and (iii) a
+weighted least-squares regression on a linear trend, two Fourier pairs and
+the log number of business days, with recency weights (half-life 18
+months) and the slope damped geometrically ($\phi=0.97$) over the
+horizon. All three either damp or shrink the trend, which is what a short
+series whose growth is slowing needs. No weights are estimated.
+
+\paragraph{4. Conformal intervals.} We run a rolling-origin back-test of
+the combination over the last eight origins (horizons 1--6), compute log
+errors $e_{o,h}$, fit a horizon profile $\sigma_h=\sigma_1 h^{\gamma}$
+($\gamma\in[0,1]$) by weighted least squares on the per-horizon root mean
+squared errors, and take the finite-sample conformal quantile $q_\alpha$ of
+$|e_{o,h}|/\sigma_h$, i.e.\ the $\lceil (n+1)(1-\alpha)\rceil$-th smallest of
+$n$ scores. The interval at horizon $h$ is
+$\hat Y_{T+h}\exp(\pm q_\alpha\sigma_h)$, which widens with the horizon,
+in contrast with the constant-width bands common in spreadsheets.
+
+\paragraph{5. SimPrior (DACC+).} We draw 4{,}000 series of 32--71 months
+from a broad prior: annual growth moving from $U(-0.10,0.25)$ to
+$U(-0.10,0.20)$ at a random point and speed, one to three seasonal
+harmonics (amplitude up to 0.10), business-day elasticity $U(0,1)$, and
+AR(1) noise ($\phi\sim U(0,0.6)$, $\sigma\sim U(0.015,0.08)$). At every
+second origin of every series we form the last 24 log values minus their
+12-month mean, the log business-day ratio of the target month and the
+target month's sine and cosine, and fit one ridge regression
+($\lambda=3$) per horizon $h=1,\dots,18$ to the normalised log value $h$
+months ahead. Training takes about 15 seconds on a laptop. At forecast
+time SimPrior only evaluates the regressions on the target's last 24
+months. DACC+ adds it as a fourth equal-weight member. The prior is
+deliberately broader than the evaluation scenario, but it does contain
+it, which favours SimPrior in the simulation; the real series is the
+out-of-distribution test.
+
+\paragraph{Baseline: select-best.} The incumbent drops immature months,
+back-tests seven models (seasonal naive, seasonal naive scaled by trailing
+annual growth, damped ETS, Theta, the airline SARIMA, the log-linear model
+and gradient boosting on year-over-year growth), and uses the one with the
+lowest MAPE, or the plain average of four of them if it is within 0.5
+percentage points.
+
+\section{Experimental Setup}
+
+\paragraph{Simulation.} Each of 400 series has 34 training months and 6
+test months. Log volume follows a trend whose annual growth moves
+smoothly from $U(0,0.20)$ to $U(-0.06,0.12)$ around a random point in the
+second half of the sample, plus two-harmonic seasonality (amplitude
+$U(0.01,0.08)$), a business-day effect (elasticity $U(0,0.8)$) and
+Gaussian noise ($\sigma\sim U(0.02,0.06)$). Levels range from 800 to
+20{,}000 documents per month. Each month's uploads follow a logistic
+completion curve in days after month end whose median and spread vary from
+month to month (median lag $U(-6,10)$ days with month-level standard
+deviation $U(2,10)$ days). Data are pulled 24 days after the last training
+month ends; the upload log itemises the last six months. Every method
+targets the same six calendar months, so methods that drop immature months
+forecast up to eight steps ahead.
+
+\paragraph{Case study.} A real AP invoice series of 35 monthly totals from
+an anonymised organisation, pulled six days before the end of the latest
+month, with an upload log that itemises the last four months and the late
+batches of earlier ones. Only scale-free results are reported; the series
+itself is not released (see the Ethics and Data Statement). We run (A) a
+rolling-origin back-test on the 32 mature months (12 origins, horizons
+1--6, 57 forecasts) and (B) a pseudo-real-time replay: at each of 8
+origins we re-create the immature months with the series' own fitted
+delay curve (10 replicates) and score every treatment against the final
+values (330 forecasts).
+
+\paragraph{Metrics and tests.} MASE (scaled by the in-sample seasonal
+naive error), sMAPE, MAPE, mean percentage error (bias), empirical coverage
+and the interval score scaled like MASE. Across simulated series we use
+the Friedman test and Wilcoxon signed-rank tests against DACC with Holm
+correction; on the case study, the HLN-corrected Diebold--Mariano test per
+horizon. Models are implemented with statsmodels and scikit-learn
+\citep{seabold2010statsmodels,pedregosa2011scikit}.
+
+\section{Results}
+\label{sec:results}
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrr}
+\toprule
+Method & MASE & sMAPE & Bias & Cov95 & Rank \\
+\midrule
+\textbf{DACC+} (COMB3 + SimPrior, fused) & \textbf{0.583} & 4.73 & 1.67 & 95.3 & \textbf{8.4} \\
+SimPrior alone, fused & 0.580 & \textbf{4.67} & 1.71 & 88.3 & 8.8 \\
+\textbf{DACC} (COMB3, fused) & 0.593 & 4.82 & 1.66 & 95.2 & 9.2 \\
+COMB3, drop immature & 0.602 & 4.93 & 1.57 & 95.9 & 9.5 \\
+COMB4 (+SARIMA), fused & 0.604 & 4.92 & 1.97 & 94.6 & 9.8 \\
+COMB3, fused, bias-corrected & 0.667 & 5.39 & 2.18 & 94.0 & 11.4 \\
+COMB3, nowcast plugged in & 0.681 & 5.59 & 1.83 & 93.4 & 11.1 \\
+COMB3, raw incomplete counts & 0.759 & 6.21 & $-$2.60 & 96.3 & 10.8 \\
+Select-best (incumbent) & 0.699 & 5.65 & 2.18 & -- & 12.6 \\
+Damped ETS & 0.673 & 5.42 & 1.44 & -- & 12.1 \\
+Log-linear & 0.701 & 5.79 & 3.39 & -- & 13.1 \\
+SARIMA (airline) & 0.744 & 6.08 & 3.18 & -- & 14.6 \\
+Seasonal naive $\times$ growth & 0.782 & 6.39 & 3.51 & -- & 15.4 \\
+Theta & 0.840 & 6.81 & $-$0.11 & -- & 14.9 \\
+Seasonal naive & 0.926 & 8.12 & $-$5.45 & -- & 16.1 \\
+Gradient boosting & 0.964 & 7.72 & 3.38 & -- & 18.1 \\
+\midrule
+\emph{Oracle} (final counts known) & 0.562 & 4.57 & 1.56 & 92.6 & 8.1 \\
+\bottomrule
+\end{tabular}}
+\caption{Simulation, 400 series, horizons 1--6 after the data date.
+Single models use mature months only. Bias = mean percentage error
+(positive: too high). Cov95 = empirical coverage of the 95\% interval (\%).
+Rank = mean Friedman rank among 22 methods ($\chi^2=1533$, $p<10^{-200}$);
+not all are shown.}
+\label{tab:sim}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_sim_mase.pdf}
+\caption{Mean MASE in the simulation with 95\% bootstrap intervals.
+Green: fused nowcasts (DACC, DACC+, SimPrior); red: naive treatments of
+incomplete months; purple: oracle; orange: back-test selection.}
+\label{fig:simmase}
+\end{figure}
+
+\paragraph{Combination versus selection.} Table~\ref{tab:sim} and
+Figure~\ref{fig:simmase} show that the largest and most reliable gain
+comes from combining instead of selecting. DACC's MASE is 0.593 against
+0.699 for select-best, 15\% lower; it wins on 68\% of the series (median
+paired difference $-0.080$, Holm-adjusted Wilcoxon $p<10^{-4}$). The
+incumbent's choice is unstable: across the 400 series it picked the plain
+average 127 times, the log-linear model 117 times, seasonal naive with
+growth 59 times and five other models in the remaining cases. Every
+classical single model, including the best one (damped ETS, 0.673), is
+worse than the three-model average.
+
+\paragraph{How the incomplete months enter matters.} Using the raw
+incomplete counts as if they were final is the worst choice (MASE 0.759,
+bias $-2.6\%$): the series appears to collapse in its last month. Replacing
+them by chain-ladder point nowcasts, the obvious fix, also hurts (0.681,
+15\% worse than DACC): a nowcast of a month that is barely uploaded is
+noisy, and the models treat it as a fact. Dropping immature months is a
+sound default (0.602). Fusing the nowcast with the forecast is better
+again (0.593); the improvement is consistent but small (wins on 52.5\% of
+series, Wilcoxon $p=0.086$, not significant after Holm correction). The
+oracle that knows the final counts reaches 0.562, so the fusion step
+recovers about a quarter of the value of perfect information; better
+delay models are where the remaining gain lies. Figure~\ref{fig:simh}
+shows that the advantage of using recent months is concentrated in the
+first horizons.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_sim_horizon.pdf}
+\caption{Simulation: MAPE by months ahead of the data date.}
+\label{fig:simh}
+\end{figure}
+
+\paragraph{Nowcast uncertainty.} For the latest month (24 days after it
+ended) the chain-ladder nowcast has a mean absolute percentage error of
+7.9\% against 11.2\% for the raw count. Its bootstrap 95\% interval covers
+the final count in only 60\% of the series, because a handful of
+reference months cannot reveal how unusual the current month is. The
+jackknife predictive error raises coverage to 86\% (88\% for the second
+month). This matters for the fusion weights: with over-confident nowcasts
+the fusion collapses to the plug-in estimator.
+
+\paragraph{Intervals.} DACC's conformal intervals cover 84.2\% and
+95.2\% of the outcomes at nominal 80\% and 95\%, with coverage close to
+nominal at every horizon (93.8--96.5\% at 95\%). A constant-width band
+built from the one-step back-test error (the spreadsheet practice) is
+narrower and under-covers (76.7\% and 91.9\%), most visibly at longer
+horizons (90.5\% at horizons 4 and 5, 74\% at 80\% nominal for horizons 5--6). On the interval score, which rewards
+sharpness, the constant band is slightly better over this six-month window
+(4.02 vs.\ 4.31); the conformal band's advantage is calibration, which is
+what a planner reading ``95\%'' expects, and it grows with the horizon.
+
+\paragraph{SimPrior.} The pre-trained model is the most accurate single
+method in the simulation (MASE 0.590 on mature months only, 0.580 with fused
+nowcasts, against 0.673 for the best classical model), but its intervals
+under-cover (88\% at 95\%) and its advantage over DACC alone is not
+significant (win rate 53\%, $p=0.08$). As a fourth member it is
+consistently useful: DACC+ reaches 0.583, beats DACC on 61\% of the series
+(Wilcoxon $p<10^{-6}$) and select-best on 68\% ($p<10^{-18}$, 17\% lower
+MASE), and keeps nominal coverage at every horizon (93--97\%). Replacing the
+log-linear member by SimPrior instead of adding it was worse (0.604), so
+diversity matters more than the single best member. A variant that
+averaged the futures of the most similar simulated windows (nearest
+synthetic analogues) was clearly worse on the real series (MAPE 5.0\%) and
+was dropped. Because SimPrior's prior contains the simulation scenario,
+these numbers are optimistic for it; the case study below is the fairer
+test.
+
+\paragraph{Robustness.} We repeated the study on 200 series from a
+shifted scenario: AR(1) noise ($\phi\sim U(0.2,0.6)$), three seasonal
+harmonics with larger amplitude, stronger slowdowns and faster uploads.
+The conclusions hold: DACC+ (MASE 0.605) beats DACC (0.630) on 67\% of
+series ($p<10^{-7}$) and select-best (0.709) on 61\% ($p<10^{-4}$), with
+97.5\% coverage at 95\% nominal.
+over the fused nowcast less than it widens everyone's errors.
+
+\paragraph{A negative result.} All models over-forecast on average
+because growth tends to slow down. Re-centring the point forecast on the
+median back-test error (``bias-corrected'') made things worse (0.667):
+with eight origins the estimated bias is mostly noise.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrr}
+\toprule
+\multicolumn{4}{l}{(A) Rolling origin, mature months, 8 origins (33 forecasts)}\\
+Method & MASE & MAPE & Bias \\
+\midrule
+Theta & 0.249 & 3.12 & 2.54 \\
+SimPrior & 0.331 & 4.10 & 3.45 \\
+\textbf{DACC+} members (COMB3 + SimPrior) & 0.341 & 4.23 & 3.93 \\
+COMB3 (DACC members) & 0.353 & 4.38 & 4.09 \\
+Damped ETS & 0.408 & 5.06 & 4.71 \\
+Select-best & 0.444 & 5.53 & 5.23 \\
+Log-linear & 0.459 & 5.68 & 5.02 \\
+SARIMA (airline) & 0.650 & 8.04 & 7.90 \\
+Seasonal naive & 0.699 & 8.61 & $-$8.61 \\
+\midrule
+\multicolumn{4}{l}{(B) Pseudo-real-time replay (330 forecasts)}\\
+\midrule
+\textbf{DACC+} (fused) & \textbf{0.317} & \textbf{3.93} & 3.15 \\
+DACC+, drop immature & 0.338 & 4.20 & 2.16 \\
+\textbf{DACC} (fused) & 0.356 & 4.42 & 4.05 \\
+COMB3, drop immature & 0.357 & 4.45 & 3.95 \\
+Select-best, drop & 0.489 & 6.10 & 5.63 \\
+COMB3, nowcast plugged in & 0.695 & 8.58 & 5.76 \\
+COMB3, raw incomplete & 2.182 & 26.93 & $-$26.93 \\
+\emph{Oracle} (DACC / DACC+) & 0.353 / 0.341 & 4.38 / 4.23 & 4.09 / 3.93 \\
+\midrule
+\multicolumn{4}{l}{(C) Operational notebook engine, same 33 forecasts as (A)}\\
+\midrule
+Average of ETS, SARIMA, Theta, growth rule & 0.286 & 3.56 & 3.31 \\
+Same, growth rule replaced by SimPrior & 0.259 & 3.23 & 3.00 \\
+\bottomrule
+\end{tabular}}
+\caption{Case study on a real AP invoice series (scale-free metrics only).
+(A) starts at 24 training months, the minimum SimPrior needs.}
+\label{tab:case}
+\end{table}
+
+\paragraph{Case study.} Table~\ref{tab:case} summarises the real series.
+In the rolling-origin back-test (A) the best single model is Theta
+(MAPE 3.1\%); SimPrior is second (4.1\%) although it never saw this series,
+and adding it to the combination lowers the error from 4.4\% to 4.2\%.
+Every combination beats select-best (5.5\%), which, as in the simulation,
+is hurt by choosing different models at different origins. These
+differences are not statistically reliable: of the Diebold--Mariano tests
+of the combinations against select-best and against each other, only one
+gives $p<0.05$ (DACC+ members vs.\ select-best three months ahead,
+$p=0.005$), which would not survive a correction for the number of tests,
+and most give $p>0.2$; with 3--8 paired errors per horizon this is
+unsurprising. In the pseudo-real-time replay (B) the ordering of the treatments
+matches the simulation: raw incomplete counts are disastrous (MAPE
+26.9\%), plugged-in nowcasts double the error (8.6\%), DACC (4.4\%) is on par
+with dropping immature months, and DACC+ is the most accurate method
+(3.9\%), better than DACC in 80\% and than select-best in 85\% of the
+replayed forecasts. On this series the upload process is fast (half of a
+month's documents are uploaded about 11 days before it ends), so there is
+little left for nowcasting to gain. DACC's conformal intervals
+under-covered on the real back-test (64\% and 79--82\% at 80\% and 95\%): the
+evaluation window coincides with a slowdown that the calibration window
+had not seen, a reminder that conformal guarantees rest on exchangeability. Figure~\ref{fig:case} illustrates the
+pipeline on the released synthetic surrogate.
+
+\paragraph{Better members matter too.} The organisation's own spreadsheet
+replacement uses stronger implementations of the classical members than
+our library: multiplicative-seasonal ETS fitted to raw counts and SARIMA
+with the order chosen by AIC from a small grid. Their four-model average
+(with a seasonal-naive-times-growth rule as the fourth member) already
+reaches 3.6\% MAPE on the same 33 forecasts (Table~\ref{tab:case}, C).
+Replacing its weakest member, the growth rule, by SimPrior lowers this to
+3.2\%; in the simulation the same swap lowers MASE from 0.648 to 0.623
+(win rate 63\%, $p<10^{-9}$). This is the variant now used in practice.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_case_forecast.pdf}
+\caption{DACC on the synthetic surrogate series. The last visible month
+is half uploaded; the nowcast is uncertain, so the fused estimate leans on
+the model. Dotted: the true final values, unknown on the data date.}
+\label{fig:case}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_delay_curves.pdf}
+\caption{Upload completion curves of the synthetic surrogate's itemised
+months and the fitted logistic curve.}
+\label{fig:delay}
+\end{figure}
+
+\section{Discussion}
+
+The practical message is short. (1) With three years of monthly data,
+average a few damped models instead of letting a back-test pick one.
+(2) Do not feed incomplete months to a model as they are, and do not
+replace them by point nowcasts either; if they are used, weigh them by how
+complete they are. (3) Report intervals that widen with the horizon and
+check their coverage. (4) Add a member that has learned from many
+simulated series of the same kind: it brings information the short
+history cannot. The method needs nothing beyond the monthly totals
+and the upload log that AP systems already keep, runs in seconds, and has
+no tuning parameters that are fitted to the series beyond the models'
+own.
+
+\paragraph{What would make the evidence stronger.} The simulation is
+designed by us and could favour our method; the case study is a single
+series with 32 mature months. Stronger evidence would require many real
+series with their upload logs (e.g.\ several departments or clients),
+archived data vintages so that the real-time replay does not need a
+simulated delay process, and comparison with Bayesian nowcasting models
+\citep{hohle2014bayesian,mcgough2020nowcasting} and with
+hierarchical or cross-learned forecasters that pool information across
+series. A public benchmark of monthly business series (e.g.\ the monthly
+subsets of the M competitions) with artificially truncated recent months
+would also make the comparison reproducible by others.
+
+\section{Conclusion}
+
+Short operational count series whose latest months are incomplete are
+common and are usually handled by dropping data and selecting a model.
+A delay-aware, conformal, equal-weight combination is a simple
+alternative that, in our experiments, is more accurate than selection and
+better calibrated than constant bands, while treating incomplete months
+with appropriate caution. A small model pre-trained on simulated series
+of the same kind improves the combination further, in simulation and on
+the real series.
+
+\section*{Limitations}
+The simulation design, including the shape of the growth slowdown and the
+delay process, is our own and may favour the proposed method, and
+SimPrior's training prior contains the simulation scenario; results on
+other data-generating processes may differ. The real-data evidence comes
+from one series and is not statistically significant. The pseudo-real-time
+replay re-creates the upload process from a fitted curve instead of
+archived vintages. Conformal intervals assume that past errors are
+representative of future ones, which failed on the real series during a
+slowdown. The method forecasts from history only and cannot anticipate
+business events such as new or lost clients.
+
+\section*{Ethics and Data Statement}
+The real series belongs to the author's employer and is not released.
+The paper reports only scale-free accuracy metrics computed from it; no
+company, client, supplier or person is identified, and no monthly values
+are shown. The released data are synthetic: they were drawn from the
+generator described in Section~5 with parameters chosen to resemble the
+general shape of such series, not copied, scaled or shifted from real
+values.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

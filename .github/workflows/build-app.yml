@@ -1,0 +1,90 @@
+name: build-app
+
+# Builds the portable (no-install) desktop app for Windows and macOS and attaches the
+# zips to a GitHub Release. Runs when the app changes on main, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/build-app.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows-x64
+          - os: macos-latest
+            label: macOS-AppleSilicon
+          - os: macos-15-intel
+            label: macOS-Intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r app/requirements-app.txt pyinstaller==6.11.1
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          pyinstaller --noconfirm --onedir --name InvoiceForecast --paths app \
+            --add-data "app/app_assets.json;." --add-data "app/example_data.txt;." \
+            --collect-submodules statsmodels --hidden-import sklearn.ensemble --hidden-import nb_engine \
+            --exclude-module tkinter --exclude-module IPython --exclude-module pytest \
+            app/invoice_forecast_app.py
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --noconfirm --onedir --windowed --name InvoiceForecast --paths app \
+            --osx-bundle-identifier org.invoicecast.forecast \
+            --add-data "app/app_assets.json:." --add-data "app/example_data.txt:." \
+            --collect-submodules statsmodels --hidden-import sklearn.ensemble --hidden-import nb_engine \
+            --exclude-module tkinter --exclude-module IPython --exclude-module pytest \
+            app/invoice_forecast_app.py
+      - name: Self-test (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          ./dist/InvoiceForecast/InvoiceForecast.exe --selftest selftest
+          cat selftest/selftest.txt
+      - name: Self-test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./dist/InvoiceForecast.app/Contents/MacOS/InvoiceForecast --selftest selftest
+          cat selftest/selftest.txt
+      - name: Package
+        shell: bash
+        run: |
+          cp app/README_APP.txt dist/
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip ../InvoiceForecast-${{ matrix.label }}.zip InvoiceForecast README_APP.txt
+          else
+            mkdir InvoiceForecast-mac && mv InvoiceForecast.app README_APP.txt InvoiceForecast-mac/
+            ditto -c -k --keepParent InvoiceForecast-mac ../InvoiceForecast-${{ matrix.label }}.zip
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InvoiceForecast-${{ matrix.label }}
+          path: |
+            InvoiceForecast-${{ matrix.label }}.zip
+            selftest/
+      - name: Attach to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=app-v1.1
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Invoice Forecast app v1.1" \
+            --notes "Portable app for Windows and macOS. Unzip and double-click; see README_APP.txt." || true
+          gh release upload "$TAG" "InvoiceForecast-${{ matrix.label }}.zip" --clobber

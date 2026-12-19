@@ -1,0 +1,11 @@
+{
+  "as_of": "2023-11-24",
+  "delay_mu": -1.3980947985773537,
+  "delay_scale": 10.462074518980453,
+  "selectbest_choice": "loglinear",
+  "next_year_total": 95716.52983628059,
+  "next_year_lo95": 80995.18127247647,
+  "next_year_hi95": 113318.47033532482,
+  "bias_corrected_next_year_total": 100002.44584866638,
+  "selectbest_next_year_total": 96500.49689385381
+}

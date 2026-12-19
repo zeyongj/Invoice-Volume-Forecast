@@ -1,0 +1,1 @@
+Friedman chi2=451.89, p=1.59e-82, series=200

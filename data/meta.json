@@ -1,0 +1,6 @@
+{
+  "as_of": "2023-11-24",
+  "seed": 2024,
+  "generator": "invoicecast.data.simulate_final",
+  "note": "synthetic; ground truth runs 12 months past the as-of date for evaluation"
+}
