@@ -84,7 +84,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=app-v1.2
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Invoice Forecast app v1.2" \
+          TAG=app-v1.3
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Invoice Forecast app v1.3" \
             --notes "Portable app for Windows and macOS. Unzip and double-click; see README_APP.txt." || true
           gh release upload "$TAG" "InvoiceForecast-${{ matrix.label }}.zip" --clobber

@@ -95,14 +95,14 @@ print(model.predict(13))      # forecast with lo80/hi80/lo95/hi95
 
 ## Desktop app (no installation)
 
-`app/` contains a small portable app for people who do not use Python. It opens a page in the
-default browser (served only on `127.0.0.1`), takes monthly counts pasted from a spreadsheet,
+`app/` contains a small portable app for people who do not use Python. It opens an English page in the
+default browser (served only on `127.0.0.1`; dark frosted-glass design, works offline), takes monthly counts pasted from a spreadsheet,
 and returns the forecast, a plain-language summary and a technical report written for
 non-technical readers (HTML, plus a CSV of the numbers). It uses the fixed four-model
 average (ETS, SARIMA, Theta, SimPrior) of the notebook engine.
 
 Ready-made builds for Windows (x64) and macOS (Apple Silicon and Intel) are attached to the
-`app-v1.2` release; they are built by `.github/workflows/build-app.yml`, which also runs a
+`app-v1.3` release; they are built by `.github/workflows/build-app.yml`, which also runs a
 self-test on each platform. See `app/README_APP.txt` for opening instructions. The builds are
 not code-signed, so Windows SmartScreen and macOS Gatekeeper ask for confirmation on first
 launch. To run from source: `pip install -r app/requirements-app.txt && python app/invoice_forecast_app.py`.

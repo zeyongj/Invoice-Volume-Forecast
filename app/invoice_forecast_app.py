@@ -2,7 +2,7 @@
 
 Double-click the program. It starts a small private web page on this computer
 (address 127.0.0.1, nothing is sent over the internet) and opens it in your
-default browser. Paste the monthly invoice counts, press "开始预测 / Forecast",
+default browser. Paste the monthly invoice counts, press "Run forecast",
 and read or download the results and the report.
 
 Engine: the same code as the Colab notebook "Invoice Volume Simple Forecast"
@@ -38,8 +38,8 @@ import pandas as pd  # noqa: E402
 
 import nb_engine  # noqa: E402
 
-APP_NAME = "发票量预测 Invoice Volume Forecast"
-VERSION = "1.1 (2026-12)"
+APP_NAME = "Invoice Volume Forecast"
+VERSION = "1.2"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 IDLE_EXIT_SECONDS = 4 * 3600
 RESULTS: dict = {}
@@ -65,67 +65,217 @@ def example_data() -> str:
 
 
 # --------------------------------------------------------------------------------------------- page
+# Visual style: dark "deep space" background with slowly drifting light, and frosted-glass panels
+# (backdrop blur, soft edge highlights, a gentle sheen on hover). Everything is inline CSS/JS, so the
+# app works with no internet. Motion is switched off for people who ask their system to reduce motion,
+# and printing falls back to a plain white page.
 
-CSS = """
-figure{margin:18px 0 26px}figure img{max-width:100%;border:1px solid #e5e7eb;border-radius:6px}.cap{margin:6px 0 0;font-size:14px}
-body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;max-width:980px;margin:24px auto;
-padding:0 18px;color:#1f2328;line-height:1.55}
-h1{font-size:24px;margin:.2em 0}h2{font-size:19px;margin-top:1.6em;border-bottom:1px solid #d0d7de;padding-bottom:4px}
-h3{font-size:16px;margin-top:1.2em}.muted{color:#656d76;font-size:13px}
-textarea{width:100%;height:260px;font-family:Consolas,Menlo,monospace;font-size:13px}
-label{display:block;margin:10px 0 4px;font-weight:600}input,select{font-size:14px;padding:4px 6px}
-.row{display:flex;gap:24px;flex-wrap:wrap}.row>div{min-width:200px}
-button,.btn{background:#1f6feb;color:#fff;border:0;border-radius:6px;padding:9px 16px;font-size:15px;cursor:pointer;
-text-decoration:none;display:inline-block;margin:6px 8px 6px 0}.btn.grey{background:#6e7781}.btn.red{background:#cf222e}
-table{border-collapse:collapse;margin:8px 0;font-size:14px}td,th{border:1px solid #d0d7de;padding:4px 9px;text-align:right}
-th{background:#f6f8fa}td:first-child,th:first-child{text-align:left}
-.box{background:#f6f8fa;border:1px solid #d0d7de;border-radius:8px;padding:12px 16px;margin:12px 0}
-.headline{font-size:18px;background:#ddf4ff;border:1px solid #54aeff;border-radius:8px;padding:12px 16px}
-.summary p{margin:.5em 0}.err{background:#ffebe9;border:1px solid #ff8182;border-radius:8px;padding:12px 16px}
-#busy{display:none;font-size:16px;color:#9a6700;margin:10px 0}img{max-width:100%}
-@media print{.noprint{display:none}body{margin:0}}
+CSS = r"""
+:root{--bg0:#05070f;--bg1:#0a1024;--ink:#eaf2ff;--ink2:#b6c4dd;--ink3:#8a9bb8;--cyan:#5ee7ff;--violet:#a78bfa;
+--pink:#ff7ab6;--ok:#4ade80;--warn:#fbbf24;--bad:#fb7185;--glass:rgba(255,255,255,.065);--glass2:rgba(255,255,255,.10);
+--edge:rgba(255,255,255,.16);--edge2:rgba(255,255,255,.32);--r:22px}
+*{box-sizing:border-box}
+html{background:var(--bg0)}
+body{margin:0;min-height:100vh;color:var(--ink);line-height:1.6;font-size:15.5px;
+font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI Variable","Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+background:radial-gradient(1200px 800px at 85% -10%,#1b1f4b 0%,transparent 60%),
+radial-gradient(900px 700px at -10% 110%,#0d3b4f 0%,transparent 55%),linear-gradient(180deg,var(--bg1),var(--bg0));
+-webkit-font-smoothing:antialiased;overflow-x:hidden}
+/* drifting aurora + star grid */
+.sky{position:fixed;inset:0;z-index:-2;pointer-events:none;overflow:hidden}
+.orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;mix-blend-mode:screen;will-change:transform}
+.o1{width:520px;height:520px;left:-120px;top:8%;background:radial-gradient(circle,#2dd4ff 0%,transparent 65%);animation:d1 26s ease-in-out infinite alternate}
+.o2{width:620px;height:620px;right:-160px;top:-120px;background:radial-gradient(circle,#8b5cf6 0%,transparent 65%);animation:d2 32s ease-in-out infinite alternate}
+.o3{width:460px;height:460px;left:40%;bottom:-180px;background:radial-gradient(circle,#ec4899 0%,transparent 65%);opacity:.32;animation:d3 38s ease-in-out infinite alternate}
+@keyframes d1{to{transform:translate(160px,120px) scale(1.15)}}
+@keyframes d2{to{transform:translate(-140px,160px) scale(.9)}}
+@keyframes d3{to{transform:translate(-200px,-90px) scale(1.2)}}
+.grid{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.35;
+background-image:linear-gradient(rgba(120,160,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(120,160,255,.07) 1px,transparent 1px);
+background-size:46px 46px;mask-image:radial-gradient(ellipse at 50% 30%,#000 30%,transparent 75%);
+-webkit-mask-image:radial-gradient(ellipse at 50% 30%,#000 30%,transparent 75%)}
+.wrap{max-width:1080px;margin:0 auto;padding:34px 22px 60px}
+/* liquid glass */
+.glass{position:relative;background:linear-gradient(135deg,rgba(255,255,255,.11),rgba(255,255,255,.035));
+border:1px solid var(--edge);border-radius:var(--r);padding:22px 26px;margin:18px 0;
+-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);
+box-shadow:0 20px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.04);
+overflow:hidden;isolation:isolate;transition:transform .5s cubic-bezier(.2,.8,.2,1),border-color .5s,box-shadow .5s}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+background:radial-gradient(600px 220px at var(--mx,30%) var(--my,-20%),rgba(255,255,255,.16),transparent 60%)}
+.glass::after{content:"";position:absolute;top:-60%;left:-35%;width:40%;height:220%;pointer-events:none;
+background:linear-gradient(105deg,transparent,rgba(255,255,255,.10),transparent);transform:rotate(12deg) translateX(-120%);
+transition:transform 1.1s cubic-bezier(.2,.8,.2,1)}
+.glass:hover{border-color:var(--edge2);box-shadow:0 26px 70px rgba(0,0,0,.5),0 0 0 1px rgba(94,231,255,.08),inset 0 1px 0 rgba(255,255,255,.28)}
+.glass:hover::after{transform:rotate(12deg) translateX(420%)}
+/* header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+background:conic-gradient(from 200deg,#5ee7ff,#a78bfa,#ff7ab6,#5ee7ff);box-shadow:0 0 30px rgba(94,231,255,.35);animation:spin 14s linear infinite}
+.logo span{width:38px;height:38px;border-radius:11px;background:#0b1128;display:grid;place-items:center;font-weight:700;font-size:15px;letter-spacing:.5px}
+@keyframes spin{to{filter:hue-rotate(360deg)}}
+h1{font-size:30px;line-height:1.15;margin:0;font-weight:700;letter-spacing:-.02em;
+background:linear-gradient(90deg,#fff 0%,#c9e8ff 45%,#c4b5fd 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--ink3);font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-top:4px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;font-size:12.5px;color:var(--ink2);
+background:rgba(255,255,255,.06);border:1px solid var(--edge)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+h2{font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);margin:0 0 14px;display:flex;align-items:center;gap:10px}
+h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(94,231,255,.45),transparent)}
+h3{font-size:16.5px;margin:22px 0 6px;color:#fff;font-weight:600}
+p{margin:.55em 0}ul{margin:.4em 0 .8em;padding-left:1.25em}li{margin:.25em 0}
+.muted{color:var(--ink3);font-size:13px}b,strong{color:#fff}
+code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px}
+/* KPI tiles */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:18px 0}
+.kpi{margin:0;padding:20px 22px}
+.kpi .lab{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}
+.kpi .val{font-size:38px;font-weight:700;letter-spacing:-.02em;margin:6px 0 2px;font-variant-numeric:tabular-nums;
+background:linear-gradient(90deg,#fff,#9fe9ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.kpi .val.v2{background:linear-gradient(90deg,#fff,#d8ccff);-webkit-background-clip:text;background-clip:text}
+.kpi .val.v3{background:linear-gradient(90deg,#fff,#ffc2dd);-webkit-background-clip:text;background-clip:text}
+.kpi .note{font-size:13px;color:var(--ink2)}
+/* form */
+label{display:block;margin:14px 0 6px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
+textarea,input,select{width:100%;color:var(--ink);font:inherit;font-size:14px;background:rgba(5,10,25,.55);
+border:1px solid var(--edge);border-radius:14px;padding:11px 14px;outline:none;transition:border-color .25s,box-shadow .25s}
+textarea{height:250px;resize:vertical;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5}
+textarea:focus,input:focus,select:focus{border-color:rgba(94,231,255,.7);box-shadow:0 0 0 4px rgba(94,231,255,.15)}
+input::-webkit-calendar-picker-indicator{filter:invert(.85)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 18px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:6px}
+.step{padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.step i{font-style:normal;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;margin-right:8px;
+font-size:12.5px;font-weight:700;color:#06121f;background:linear-gradient(135deg,var(--cyan),var(--violet))}
+/* buttons */
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+button,.btn{appearance:none;cursor:pointer;text-decoration:none;font:inherit;font-size:14.5px;font-weight:600;color:#fff;
+padding:11px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.22);display:inline-flex;align-items:center;gap:8px;
+background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
+-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 24px rgba(0,0,0,.35);transition:transform .2s,box-shadow .3s,background .3s}
+button:hover,.btn:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 12px 30px rgba(0,0,0,.45),0 0 24px rgba(94,231,255,.18)}
+button:focus-visible,.btn:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.btn.primary,button.primary{color:#06121f;border-color:transparent;
+background:linear-gradient(135deg,#7df0ff 0%,#a78bfa 60%,#f0abfc 100%);box-shadow:0 10px 30px rgba(125,240,255,.25),inset 0 1px 0 rgba(255,255,255,.6)}
+.btn.danger{color:#ffd7e2;border-color:rgba(251,113,133,.45);background:linear-gradient(180deg,rgba(251,113,133,.18),rgba(251,113,133,.06))}
+/* busy scanner */
+#busy{display:none;margin-top:16px;font-size:14px;color:var(--ink2)}
+.scan{position:relative;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:10px}
+.scan::before{content:"";position:absolute;inset:0;width:35%;border-radius:3px;
+background:linear-gradient(90deg,transparent,var(--cyan),var(--violet),transparent);animation:sweep 1.4s ease-in-out infinite}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+/* tables */
+.tbl{overflow-x:auto;border-radius:16px;border:1px solid rgba(255,255,255,.1);margin:10px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);font-weight:600;background:rgba(255,255,255,.05)}
+td,th{padding:9px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,.07)}
+td:first-child,th:first-child{text-align:left}
+tr:hover td{background:rgba(94,231,255,.05)}
+tr.star td{color:#fff;background:rgba(167,139,250,.12)}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start}
+@media (max-width:760px){.two{grid-template-columns:1fr}h1{font-size:24px}.kpi .val{font-size:30px}}
+/* charts: white chart cards floating on glass */
+.charts{display:grid;grid-template-columns:1fr;gap:18px}
+figure{margin:0;padding:14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)}
+figure img{display:block;width:100%;height:auto;border-radius:12px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+figcaption{margin:10px 4px 2px;font-size:13.5px;color:var(--ink2)}
+.err{border-color:rgba(251,113,133,.55)!important;background:linear-gradient(135deg,rgba(251,113,133,.16),rgba(251,113,133,.04))!important}
+.toolbar{position:sticky;top:12px;z-index:5;padding:12px 16px;margin-top:0}
+.toolbar .actions{margin:0}
+.summary p{margin:.7em 0}
+.foot{margin-top:28px;text-align:center}
+.reveal{animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+.reveal:nth-child(2){animation-delay:.06s}.reveal:nth-child(3){animation-delay:.12s}.reveal:nth-child(4){animation-delay:.18s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(16,22,44,.92)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{
+ html,body{background:#fff!important;color:#111!important;font-size:12pt}
+ .sky,.grid,.noprint,.toolbar{display:none!important}
+ .glass,figure{background:#fff!important;border:1px solid #ccc!important;box-shadow:none!important;
+   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;break-inside:avoid}
+ .glass::before,.glass::after{display:none}
+ h1,.kpi .val{color:#111!important;-webkit-text-fill-color:#111;background:none!important}
+ h2{color:#0b5d7a}h3,b,strong{color:#111}.muted,.sub,.kpi .lab,.kpi .note,figcaption,th{color:#444!important}
+ td,th{border-bottom:1px solid #ddd}
+}
+"""
+
+JS = r"""
+document.querySelectorAll('.glass').forEach(function(el){
+  el.addEventListener('pointermove',function(e){var r=el.getBoundingClientRect();
+    el.style.setProperty('--mx',((e.clientX-r.left)/r.width*100)+'%');
+    el.style.setProperty('--my',((e.clientY-r.top)/r.height*100)+'%');});
+});
 """
 
 
 def page(body: str, title: str = APP_NAME) -> str:
-    return (f"<!DOCTYPE html><html lang='zh'><head><meta charset='utf-8'><title>{html.escape(title)}</title>"
-            f"<meta name='viewport' content='width=device-width,initial-scale=1'><style>{CSS}</style></head>"
-            f"<body>{body}</body></html>")
+    return (f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>{html.escape(title)}</title>"
+            f"<meta name='viewport' content='width=device-width,initial-scale=1'><meta name='color-scheme' content='dark'>"
+            f"<style>{CSS}</style></head><body>"
+            f"<div class='sky' aria-hidden='true'><div class='orb o1'></div><div class='orb o2'></div><div class='orb o3'></div></div>"
+            f"<div class='grid' aria-hidden='true'></div><main class='wrap'>{body}</main>"
+            f"<script>{JS}</script></body></html>")
 
 
-def form_page(data_text: str = "", as_of: str = "", days: int = 60, until: str = "", lang: str = "both",
-              error: str = "") -> str:
+def header(subtitle: str) -> str:
+    return (f"<header class='top reveal'><div class='brand'><div class='logo' aria-hidden='true'><span>IV</span></div>"
+            f"<div><h1>{APP_NAME}</h1><div class='sub'>{html.escape(subtitle)}</div></div></div>"
+            f"<span class='chip'><span class='dot'></span>Offline · runs on this computer · v{VERSION}</span></header>")
+
+
+def _english(msg: str) -> str:
+    """Keep the English part of the engine's bilingual messages."""
+    s = re.sub(r"[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+", " ", msg)
+    s = re.sub(r"\s+([:,.;])", r"\1", re.sub(r"\s{2,}", " ", s)).strip()
+    head, dot, tail = s.rpartition(". ")
+    if dot and not re.search(r"[A-Za-z]", tail):      # drop a leftover number from the Chinese half
+        s = head + "."
+    return s or msg
+
+
+def form_page(data_text: str = "", as_of: str = "", days: int = 60, until: str = "", error: str = "") -> str:
     today = dt.date.today()
     as_of = as_of or today.isoformat()
     until = until or f"{today.year + 1}-12"
-    err = f"<div class='err'><b>没能算出来 Could not run:</b><br>{error}</div>" if error else ""
-    sel = lambda v: " selected" if lang == v else ""  # noqa: E731
+    err = (f"<section class='glass err reveal' role='alert'><h2>Could not run</h2><p>{error}</p></section>"
+           if error else "")
     return page(f"""
-<h1>📈 {APP_NAME}</h1>
-<p class='muted'>版本 {VERSION} · 所有计算都在这台电脑上完成，数据不会上传。All calculations run on this computer; nothing is uploaded.</p>
+{header("Forecast workstation")}
 {err}
-<div class='box'><b>怎么用（3 步）</b><br>
-1. 从 Excel 复制两列（月份、发票张数）粘贴到下面的框里，每行一个月，例如 <code>2023-01&nbsp;&nbsp;6570</code>。至少需要 24 个完整月份。<br>
-2. 填"取数日期"（这些数字是哪天导出的）。月底后不到"完整所需天数"的月份还在补传，会自动跳过。<br>
-3. 点"开始预测"，等 10 到 40 秒。结果页可以下载报告（HTML，可另存为 PDF）和预测表。<br>
-<span class='muted'>How to use: paste two columns (month, invoice count), set the date the numbers were pulled, press Forecast.</span></div>
-<form method='post' action='/run' onsubmit="document.getElementById('busy').style.display='block'">
-<label>每月发票张数 Monthly invoice counts</label>
-<textarea name='data' placeholder='2022-01	5746&#10;2022-02	5876&#10;...'>{html.escape(data_text)}</textarea>
+<section class='glass reveal'>
+<h2>How it works</h2>
+<div class='steps'>
+<div class='step'><i>1</i>Paste two columns from Excel: <b>month</b> and <b>invoice count</b>, one month per line,
+e.g. <code>2023-01&nbsp;&nbsp;6570</code>. At least 24 complete months.</div>
+<div class='step'><i>2</i>Set the <b>data date</b> (the day the numbers were pulled). Months that ended less than the
+"days until complete" before it are still filling up and are left out.</div>
+<div class='step'><i>3</i>Press <b>Run forecast</b> and wait 10–40 seconds. You can download the report (HTML, prints to
+PDF) and the forecast table (CSV).</div>
+</div>
+</section>
+<form class='glass reveal' method='post' action='/run' onsubmit="document.getElementById('busy').style.display='block'">
+<h2>Input</h2>
+<label for='data'>Monthly invoice counts</label>
+<textarea id='data' name='data' spellcheck='false' placeholder='2022-01	5746&#10;2022-02	5876&#10;...'>{html.escape(data_text)}</textarea>
 <div class='row'>
-<div><label>取数日期 Data date</label><input type='date' name='as_of' value='{html.escape(as_of)}'></div>
-<div><label>月底后多少天算完整 Days until complete</label><input type='number' name='days' min='0' max='180' value='{days}'></div>
-<div><label>预测到哪个月 Forecast until</label><input type='month' name='until' value='{html.escape(until)}'></div>
-<div><label>报告语言 Report language</label><select name='lang'>
-<option value='both'{sel('both')}>中英双语 Both</option><option value='zh'{sel('zh')}>中文</option>
-<option value='en'{sel('en')}>English</option></select></div></div>
-<p><button type='submit'>开始预测 Forecast</button>
-<a class='btn grey' href='/example'>载入示例数据（模拟）Load example</a>
-<a class='btn red' href='/quit' onclick="return confirm('退出程序？Quit the app?')">退出 Quit</a></p>
-<div id='busy'>⏳ 正在计算，请稍候（10 到 40 秒）… Working…</div>
+<div><label for='as_of'>Data date</label><input id='as_of' type='date' name='as_of' value='{html.escape(as_of)}'></div>
+<div><label for='days'>Days until a month is complete</label><input id='days' type='number' name='days' min='0' max='180' value='{days}'></div>
+<div><label for='until'>Forecast until</label><input id='until' type='month' name='until' value='{html.escape(until)}'></div>
+</div>
+<div class='actions'>
+<button class='primary' type='submit'>▶ Run forecast</button>
+<a class='btn' href='/example'>Load example data (simulated)</a>
+<a class='btn danger' href='/quit' onclick="return confirm('Quit the app?')">Quit</a>
+</div>
+<div id='busy' role='status'><div class='scan'></div>Computing four models and their backtests… this takes 10–40 seconds.</div>
 </form>
-<p class='muted'>关闭浏览器标签不会退出程序；用完请点"退出"。Closing the tab does not stop the app; use Quit when done.</p>
-""")
+<p class='muted foot'>All calculations run on this computer; nothing is uploaded. Closing the tab does not stop the app; press Quit when you are done.</p>
+""", APP_NAME)
 
 
 # ------------------------------------------------------------------------------------------ report
@@ -134,7 +284,7 @@ def _fmt_pct(v):
     return "–" if pd.isna(v) else f"{v:.1%}"
 
 
-def charts_html(ns, zh_on=True, en_on=True) -> str:
+def charts_html(ns) -> str:
     """The six management charts (same code as the Colab notebooks), embedded as images."""
     import mgmt_charts
     part = ns["skipped"].copy()
@@ -147,11 +297,10 @@ def charts_html(ns, zh_on=True, en_on=True) -> str:
         buf = io.BytesIO()
         fig.savefig(buf, format="png", bbox_inches="tight")
         plt.close(fig)
-        cap = (f"<p class='cap'>{html.escape(cap_zh)}</p>" if zh_on else "") + \
-              (f"<p class='cap muted'>{html.escape(cap_en)}</p>" if en_on else "")
-        blocks.append(f"<figure><img alt='{html.escape(name)}' "
-                      f"src='data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}'>{cap}</figure>")
-    return "\n".join(blocks)
+        blocks.append(f"<figure><img alt='{html.escape(cap_en)}' "
+                      f"src='data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}'>"
+                      f"<figcaption>{html.escape(cap_en)}</figcaption></figure>")
+    return "<div class='charts'>" + "\n".join(blocks) + "</div>"
 
 
 def comparison(ns) -> pd.DataFrame:
@@ -172,8 +321,6 @@ def comparison(ns) -> pd.DataFrame:
 
 def report_html(ns, meta: dict, toolbar: str = "") -> str:
     y, skipped, fc, board, best = ns["y"], ns["skipped"], ns["fc"], ns["board"], ns["BEST"]
-    lang = meta["lang"]
-    zh_on, en_on = lang in ("both", "zh"), lang in ("both", "en")
     years = fc.assign(yr=fc["month"].str[:4]).groupby("yr")
     full = [(yr, g) for yr, g in years if len(g) == 12]
     last12 = y.iloc[-12:].sum()
@@ -184,149 +331,136 @@ def report_html(ns, meta: dict, toolbar: str = "") -> str:
         if len(cmp_df) and "Same month last year 去年同月" in set(cmp_df["model"]) else None
     singles = cmp_df[~cmp_df["model"].isin([best, "PREVIOUS"])] if len(cmp_df) else cmp_df
     best_single = singles.iloc[0] if len(singles) else None
-
-    # ---- headline
     nxt = fc.iloc[0]
-    hz, he = [], []
+
+    # ---- KPI tiles
     if full:
         yr, g = full[0]
         t = g["forecast"].sum()
-        hz.append(f"{yr} 年全年预计约 <b>{round(t, -2):,.0f}</b> 张，比最近 12 个完整月份（{last12:,.0f} 张）"
-                  f"{'多' if t >= last12 else '少'} {abs(t / last12 - 1):.0%}。")
-        he.append(f"The full year {yr} is expected at about <b>{round(t, -2):,.0f}</b> invoices, "
-                  f"{abs(t / last12 - 1):.0%} {'more' if t >= last12 else 'less'} than the latest 12 complete months "
-                  f"({last12:,.0f}).")
-    hz.append(f"下一个月（{nxt['month']}）约 {nxt['forecast']:,.0f} 张，95% 把握在 {nxt['lower95']:,.0f} 到 "
-              f"{nxt['upper95']:,.0f} 之间。")
-    he.append(f"Next month ({nxt['month']}): about {nxt['forecast']:,.0f}, 95% range {nxt['lower95']:,.0f}–"
-              f"{nxt['upper95']:,.0f}.")
-    headline = ("<p>" + "".join(hz) + "</p>" if zh_on else "") + ("<p>" + "".join(he) + "</p>" if en_on else "")
+        k1 = (f"<div class='glass kpi reveal'><div class='lab'>{yr} full-year forecast</div>"
+              f"<div class='val'>{round(t, -2):,.0f}</div><div class='note'>{abs(t / last12 - 1):.0%} "
+              f"{'above' if t >= last12 else 'below'} the latest 12 complete months ({last12:,.0f})</div></div>")
+        head_en = (f"The full year {yr} is expected at about <b>{round(t, -2):,.0f}</b> invoices, "
+                   f"{abs(t / last12 - 1):.0%} {'more' if t >= last12 else 'less'} than the latest 12 complete months "
+                   f"({last12:,.0f}). ")
+    else:
+        k1, head_en = "", ""
+    k2 = (f"<div class='glass kpi reveal'><div class='lab'>Next month · {nxt['month']}</div>"
+          f"<div class='val v2'>{nxt['forecast']:,.0f}</div><div class='note'>95% range "
+          f"{nxt['lower95']:,.0f} – {nxt['upper95']:,.0f}</div></div>")
+    k3 = (f"<div class='glass kpi reveal'><div class='lab'>Backtest error (1–6 months ahead)</div>"
+          f"<div class='val v3'>{_fmt_pct(rec['MAPE'])}</div><div class='note'>average miss per month, "
+          f"{int(rec['tests'])} test forecasts</div></div>") if rec is not None else ""
+    head_en += (f"Next month ({nxt['month']}): about {nxt['forecast']:,.0f}, 95% range {nxt['lower95']:,.0f}–"
+                f"{nxt['upper95']:,.0f}.")
 
     summ = "".join(f"<p>{html.escape(p)}</p>" for p in ns["MANAGEMENT_SUMMARY"].split("\n\n") if p.strip())
 
     rows = "".join(f"<tr><td>{r['month']}</td><td>{r['forecast']:,.0f}</td><td>{r['lower95']:,.0f}</td>"
                    f"<td>{r['upper95']:,.0f}</td></tr>" for _, r in fc.iterrows())
     yr_rows = "".join(f"<tr><td>{yr}</td><td>{g['forecast'].sum():,.0f}</td></tr>" for yr, g in full)
-    fc_table = (f"<table><tr><th>月份 Month</th><th>预测 Forecast</th><th>95% 下限 Low</th><th>95% 上限 High</th></tr>"
-                f"{rows}</table>" + (f"<table><tr><th>年份 Year</th><th>全年合计 Total</th></tr>{yr_rows}</table>"
-                                     if yr_rows else ""))
+    fc_table = (f"<div class='two'><div class='tbl'><table><tr><th>Month</th><th>Forecast</th><th>95% low</th>"
+                f"<th>95% high</th></tr>{rows}</table></div>"
+                + (f"<div class='tbl'><table><tr><th>Year</th><th>Full-year total</th></tr>{yr_rows}</table></div>"
+                   if yr_rows else "") + "</div>")
 
-    def mname(m, zh=True):
+    def mname(m):
         if m == best:
-            return "★ 推荐：四种方法的平均（含 SimPrior）" if zh else "★ Recommended: average of 4 methods (incl. SimPrior)"
+            return "★ Recommended: average of 4 methods (incl. SimPrior)"
         if m == "PREVIOUS":
-            return "之前的做法：四种方法的平均（含\"去年同月×增速\"）" if zh else "Previous method: 4-method average (with the growth rule)"
-        z, e = PLAIN_NAMES.get(m, (m, m))
-        return z if zh else e
+            return "Previous method: 4-method average (with the growth rule)"
+        return PLAIN_NAMES.get(m, (m, m))[1]
 
     cmp_rows = "".join(
-        f"<tr><td>{html.escape(mname(r['model'], zh_on))}</td><td>{_fmt_pct(r['MAPE'])}</td>"
-        f"<td>{r['bias']:+.1%}</td><td>{int(r['tests'])}</td></tr>" for _, r in cmp_df.iterrows())
-    cmp_table = (f"<table><tr><th>方法 Method</th><th>平均误差 MAPE</th><th>偏差 Bias</th><th>检验次数 Tests</th></tr>"
-                 f"{cmp_rows}</table>") if len(cmp_df) else "<p>数据太短，没有做回测。</p>"
+        f"<tr{' class=star' if r['model'] == best else ''}><td>{html.escape(mname(r['model']))}</td>"
+        f"<td>{_fmt_pct(r['MAPE'])}</td><td>{r['bias']:+.1%}</td><td>{int(r['tests'])}</td></tr>"
+        for _, r in cmp_df.iterrows())
+    cmp_table = (f"<div class='tbl'><table><tr><th>Method</th><th>Avg. error (MAPE)</th><th>Bias</th><th>Tests</th></tr>"
+                 f"{cmp_rows}</table></div>") if len(cmp_df) else "<p>The history is too short for a backtest.</p>"
 
-    # ---- improvement sentences (computed from this data's own backtest)
-    imp_zh, imp_en = [], []
+    imp = []
     if rec is not None and prev is not None:
         d = prev["MAPE"] - rec["MAPE"]
-        imp_zh.append(f"和之前的做法（含\"去年同月×增速\"的四种方法平均）比，推荐方法的平均误差从 {prev['MAPE']:.1%} "
-                      f"{'降到' if d > 0 else '变为'} {rec['MAPE']:.1%}（{'少' if d > 0 else '多'} {abs(d) * 100:.1f} 个百分点，"
-                      f"相对{'减少' if d > 0 else '增加'} {abs(d) / prev['MAPE']:.0%}）。")
-        imp_en.append(f"Compared with the previous method (a 4-method average with the growth rule), the average error went "
-                      f"from {prev['MAPE']:.1%} to {rec['MAPE']:.1%} ({abs(d) * 100:.1f} points, "
-                      f"{abs(d) / prev['MAPE']:.0%} {'lower' if d > 0 else 'higher'}).")
+        imp.append(f"Compared with the previous method (a 4-method average with the growth rule), the average error went "
+                   f"from {prev['MAPE']:.1%} to {rec['MAPE']:.1%} ({abs(d) * 100:.1f} points, "
+                   f"{abs(d) / prev['MAPE']:.0%} {'lower' if d > 0 else 'higher'}).")
     if rec is not None and naive is not None:
-        imp_zh.append(f"和最简单的\"照搬去年同月\"比，误差从 {naive['MAPE']:.1%} 降到 {rec['MAPE']:.1%}。")
-        imp_en.append(f"Against simply copying last year's month: {naive['MAPE']:.1%} vs {rec['MAPE']:.1%}.")
+        imp.append(f"Against simply copying last year's month: {naive['MAPE']:.1%} vs {rec['MAPE']:.1%}.")
     if rec is not None and best_single is not None and best_single["MAPE"] < rec["MAPE"]:
-        imp_zh.append(f"在这份数据的回测里，单一方法\"{mname(best_single['model'])}\"更准（{best_single['MAPE']:.1%}）。"
-                      "我们仍然用平均，因为只有几年数据时，谁在回测里最准很大程度是碰运气，换个时间段就可能换人；"
-                      "固定取平均在大量测试里更稳。")
-        imp_en.append(f"In this data's backtest the single method '{mname(best_single['model'], False)}' did better "
-                      f"({best_single['MAPE']:.1%}). We still use the average: with a few years of data the backtest "
-                      "winner is largely luck, and a fixed average was steadier in large tests.")
+        imp.append(f"In this data's backtest the single method '{mname(best_single['model'])}' did better "
+                   f"({best_single['MAPE']:.1%}). We still use the average: with a few years of data the backtest "
+                   "winner is largely luck, and a fixed average was steadier in large tests.")
     n_tests = int(rec["tests"]) if rec is not None else 0
     n_orig = ns["bt"]["origin"].nunique() if len(ns["bt"]) else 0
-    imp_zh.append(f"注意：这些比较只基于 {n_orig} 个检验起点、{n_tests} 次预测，样本小，差别不一定可靠。")
-    imp_en.append(f"Caution: these comparisons rest on {n_orig} starting points and {n_tests} forecasts, so small "
-                  "differences may not be reliable.")
+    imp.append(f"Caution: these comparisons rest on {n_orig} starting points and {n_tests} forecasts, so small "
+               "differences may not be reliable.")
     bias = rec["bias"] if rec is not None else np.nan
+    if pd.isna(bias):
+        bias_txt = ""
+    else:
+        bias_txt = (f"<p>Bias {bias:+.1%}: {'a positive number means past forecasts ran high on average' if bias > 0 else 'a negative number means past forecasts ran low on average'}."
+                    + (" Nearly every method ran high, which means growth has been slowing in a way the earlier data "
+                       "could not show; actual numbers landing in the lower half of the range would not be surprising."
+                       if bias > 0.015 else "") + "</p>")
+    left = (f" {', '.join(str(p) for p in skipped.index)} {'is' if len(skipped) == 1 else 'are'} left out because "
+            "invoices are still being uploaded and the counts are not final (using them would pull the forecast down)."
+            if len(skipped) else "")
 
-    tz = f"""
-<h3>1. 用了哪些数据</h3>
-<p>{y.index[0]:%Y-%m} 到 {y.index[-1]:%Y-%m} 共 {len(y)} 个已经补齐的月份。{
-    ('、'.join(str(p) for p in skipped.index) + ' 的发票还在补传，数字不是最终的，没有用（用了会让预测偏低）。') if len(skipped) else ''}</p>
-<h3>2. 怎么预测的（不需要数学背景）</h3>
-<p>我们同时用四种方法各算一遍，再取平均：</p>
-<ul><li><b>指数平滑</b>：越近的月份越重要，同时考虑每年固定的淡季、旺季。</li>
-<li><b>季节性 ARIMA</b>：从过去的起伏规律往后推。</li>
-<li><b>Theta 方法</b>：把长期趋势和最新的水平结合起来，在国际预测比赛中一向表现稳定。</li>
-<li><b>SimPrior（新）</b>：先让模型"看过"几千条模拟的发票量走势（有加速、有放缓、有季节、有随机波动），学会这类数据的一般规律，
-再拿来预测我们的数据。好比一位看过很多公司账的老会计，不会被我们这三年数据里的偶然起伏带偏。</li></ul>
-<p>为什么取平均而不是挑"最准"的一个？每种方法都有自己的盲点，平均能互相抵消。只有三年左右的数据时，
-"回测里最准"的方法换个时间段往往就不准了；我们在 400 组模拟数据上验证过，固定取平均比每次挑一个更准。</p>
-<h3>3. 预测有多准（回测）</h3>
-<p>做法：假装站在过去某个月，只用当时已有的数据往后预测 1 到 6 个月，再和后来的真实数字比，重复 {n_orig} 次。</p>
-{cmp_table}
-<p>{''.join(imp_zh)}</p>
-<p>偏差 {('+' if bias >= 0 else '') + f'{bias:.1%}' if not pd.isna(bias) else '–'}：{'正数表示过去预测平均偏高' if not pd.isna(bias) and bias > 0 else '负数表示过去预测平均偏低'}。
-{'几乎所有方法都偏高，说明最近增长在放缓，而过去的数据还看不出来；实际结果落在预测区间偏下的位置也属正常。' if not pd.isna(bias) and bias > 0.015 else ''}</p>
-<h3>4. 怎么看 95% 范围</h3>
-<p>每个月的"下限到上限"表示：按过去的预测误差，大约 20 次里有 19 次实际数会落在这个范围内。范围越往后越宽，因为越远越难预测。
-做计划时，可以用预测值做正常安排，用上限考虑人手和外包产能的余量。</p>
-<h3>5. 局限，什么时候要人工调整</h3>
-<ul><li>预测只看过去的张数，不知道新签或流失的客户、合同变化、系统切换等。有这些变化时要人工调整。</li>
-<li>数据只有几年，模型无法判断很长期的趋势；每月补齐数据后重新运行一次，预测会自动更新。</li>
-<li>如果某月因为特殊原因（系统故障、一次性补录）特别高或低，建议先核实再使用。</li></ul>
-<h3>6. 术语</h3>
-<ul><li><b>MAPE（平均误差）</b>：预测和实际差多少，按百分比平均。3% 表示平均每月差约 3%。</li>
-<li><b>回测</b>：用过去的数据检验方法，像"模拟考试"。</li>
-<li><b>补传</b>：发票在月底后陆续上传，所以最近几个月的数字还会变大。</li></ul>"""
-    te = f"""
+    tech = f"""
 <h3>1. Data used</h3>
-<p>{len(y)} complete months, {y.index[0]:%Y-%m} to {y.index[-1]:%Y-%m}.{
-    (' ' + ', '.join(str(p) for p in skipped.index) + ' are left out because invoices are still being uploaded (using them would pull the forecast down).') if len(skipped) else ''}</p>
-<h3>2. How the forecast is made</h3>
-<p>Four methods each make a forecast and we take the average: exponential smoothing (recent months count more, with
-seasonality), seasonal ARIMA (projects past ups and downs), the Theta method (long-run trend plus latest level), and
-SimPrior, a new model trained in advance on thousands of simulated invoice-volume series, like an experienced
-accountant who has seen many companies' books and is not misled by the quirks of our few years of data. Averaging
-cancels each method's blind spots; with a few years of data, the "best" method in a backtest often changes, and a fixed
-average was more accurate in 400 simulated tests.</p>
-<h3>3. How accurate (backtest)</h3>
-<p>We pretended to stand at {n_orig} past months, forecast 1–6 months ahead with only the data available then, and
-compared with what really happened.</p>{cmp_table if not zh_on else ''}
-<p>{' '.join(imp_en)}</p>
+<p>{len(y)} complete months, {y.index[0]:%Y-%m} to {y.index[-1]:%Y-%m}.{left}</p>
+<h3>2. How the forecast is made (no maths needed)</h3>
+<p>Four methods each make a forecast and we take the plain average:</p>
+<ul><li><b>Exponential smoothing</b> — recent months count more, and the usual busy and quiet months are allowed for.</li>
+<li><b>Seasonal ARIMA</b> — projects the past pattern of ups and downs forward.</li>
+<li><b>Theta method</b> — blends the long-run trend with the latest level; a steady performer in international forecasting competitions.</li>
+<li><b>SimPrior (new)</b> — a model that first studied thousands of simulated invoice-volume histories (speed-ups,
+slowdowns, seasons, random noise) and then forecasts ours, like an experienced accountant who has seen many companies'
+books and is not thrown by the quirks of our few years of data.</li></ul>
+<p>Why an average instead of the "best" single method? Each method has blind spots and averaging cancels them out.
+With only a few years of data, the method that looks best in a backtest often changes from one period to the next;
+in 400 simulated tests a fixed average was more accurate than picking a winner each time.</p>
+<h3>3. How accurate it has been (backtest)</h3>
+<p>We pretended to stand at {n_orig} past months, forecast 1–6 months ahead using only the data available then, and
+compared with what really happened.</p>
+{cmp_table}
+<p>{' '.join(imp)}</p>
+{bias_txt}
 <h3>4. Reading the 95% range</h3>
-<p>About 19 times out of 20 the actual number should land inside the range. It widens further out. Plan on the
-forecast; use the upper end to size staffing and outsourcing headroom.</p>
-<h3>5. Limits</h3>
-<p>The forecast only knows past invoice counts, not new or lost clients, contract changes or system switches; adjust for
-those by hand. Re-run each month once the data is complete.</p>"""
+<p>About 19 times out of 20 the actual number should land between the low and high values. The range widens further
+out because the future is harder to see. Plan on the forecast; use the high end to size staffing and outsourcing headroom.</p>
+<h3>5. Limits — when to adjust by hand</h3>
+<ul><li>The forecast only knows past invoice counts, not new or lost clients, contract changes or system switches.</li>
+<li>With a few years of history the model cannot judge very long-run trends; re-run it each month once the data is complete.</li>
+<li>If a month was unusually high or low for a one-off reason (a system outage, a bulk catch-up), check it before relying on it.</li></ul>
+<h3>6. Terms</h3>
+<ul><li><b>MAPE (average error)</b> — how far forecasts were from the actual numbers, as an average percentage; 3% means about 3% off per month.</li>
+<li><b>Backtest</b> — testing a method on past data, like a mock exam.</li>
+<li><b>Late uploads</b> — invoices keep arriving after month end, so the latest months still grow.</li></ul>"""
 
     body = f"""{toolbar}
-<h1>发票量预测报告 Invoice Volume Forecast Report</h1>
-<p class='muted'>数据截至 Data as of {meta['as_of']} · 生成 Generated {meta['generated']} · 版本 {VERSION}</p>
-<h2>一句话结论 Headline</h2><div class='headline'>{headline}</div>
-<h2>给管理层的摘要 Management summary</h2><div class='summary'>{summ}</div>
-<h2>图表 Charts</h2>{charts_html(ns, zh_on, en_on)}
-<h2>预测明细 Forecast table</h2>{fc_table}
-<h2>技术报告（写给不懂技术的读者）Technical report for non-technical readers</h2>
-{tz if zh_on else ''}{te if en_on else ''}
-<p class='muted'>方法说明：四种方法（指数平滑、季节性 ARIMA、Theta、SimPrior）等权平均；区间来自该方法自己的回测误差。
-与 Colab 笔记本 "Invoice Volume Simple Forecast" 用同一套代码，结果一致。</p>"""
-    return page(body, "发票量预测报告 Invoice Volume Forecast Report")
+{header(f"Forecast report · data as of {meta['as_of']} · generated {meta['generated']}")}
+<div class='kpis'>{k1}{k2}{k3}</div>
+<section class='glass reveal'><h2>Headline</h2><p>{head_en}</p></section>
+<section class='glass reveal'><h2>Management summary</h2><div class='summary'>{summ}</div></section>
+<section class='glass'><h2>Charts</h2>{charts_html(ns)}</section>
+<section class='glass'><h2>Forecast table</h2>{fc_table}</section>
+<section class='glass'><h2>Technical report for non-technical readers</h2>{tech}
+<p class='muted'>Method: equal-weight average of four methods (exponential smoothing, seasonal ARIMA, Theta, SimPrior);
+ranges come from the method's own backtest errors. Same code as the Colab notebook "Invoice Volume Simple Forecast",
+so the numbers match.</p></section>"""
+    return page(body, "Invoice Volume Forecast Report")
 
 
 def forecast_csv(ns) -> bytes:
     fc = ns["fc"][["month", "forecast", "lower95", "upper95"]].copy()
-    fc.columns = ["月份 Month", "预测 Forecast", "95%下限 Low", "95%上限 High"]
+    fc.columns = ["Month", "Forecast", "95% low", "95% high"]
     return ("\ufeff" + fc.to_csv(index=False)).encode("utf-8")
 
 
-def compute(data_text, as_of, days, until, lang):
-    ns, log = nb_engine.run(data_text, as_of, days, until, lang)
-    meta = {"as_of": as_of, "lang": lang, "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+def compute(data_text, as_of, days, until, lang="en"):
+    ns, log = nb_engine.run(data_text, as_of, days, until, "en")
+    meta = {"as_of": as_of, "lang": "en", "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
     return ns, meta
 
 
@@ -355,7 +489,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/example":
             return self._send(form_page(example_data(), "2023-11-24", 60, "2024-12"))
         if path == "/quit":
-            self._send(page("<h1>已退出 The app has stopped.</h1><p>可以关闭这个页面了。You can close this tab.</p>"))
+            self._send(page(header("Session ended") + "<section class='glass'><h2>Stopped</h2>"
+                            "<p>The app has stopped. You can close this tab.</p></section>"))
             threading.Thread(target=lambda: (time.sleep(0.5), os._exit(0)), daemon=True).start()
             return None
         m = re.fullmatch(r"/download/([0-9a-f]{32})/(report\.html|forecast\.csv)", path)
@@ -367,37 +502,38 @@ class Handler(BaseHTTPRequestHandler):
                     "Content-Disposition": f"attachment; filename=Invoice_Forecast_Report_{stamp}.html"})
             return self._send(forecast_csv(ns), "text/csv; charset=utf-8", headers={
                 "Content-Disposition": f"attachment; filename=Invoice_Forecast_{stamp}.csv"})
-        return self._send(page("<p>Not found</p>"), status=404)
+        return self._send(page("<section class='glass'><h2>Not found</h2></section>"), status=404)
 
     def do_POST(self):
         LAST_SEEN[0] = time.time()
         if urllib.parse.urlparse(self.path).path != "/run":
-            return self._send(page("<p>Not found</p>"), status=404)
+            return self._send(page("<section class='glass'><h2>Not found</h2></section>"), status=404)
         n = int(self.headers.get("Content-Length", 0))
         q = urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8"), keep_blank_values=True)
         g = lambda k, d="": (q.get(k) or [d])[0]  # noqa: E731
-        data, as_of, until, lang = g("data"), g("as_of"), g("until"), g("lang", "both")
+        data, as_of, until = g("data"), g("as_of"), g("until")
         try:
             days = int(g("days", "60") or 60)
         except ValueError:
             days = 60
         try:
             if not data.strip():
-                raise ValueError("请先粘贴每月的发票张数。Please paste the monthly counts first.")
-            ns, meta = compute(data, as_of or dt.date.today().isoformat(), days, until, lang)
+                raise ValueError("Please paste the monthly counts first.")
+            ns, meta = compute(data, as_of or dt.date.today().isoformat(), days, until)
         except Exception as e:  # show a friendly message instead of a stack trace
-            msg = html.escape(str(e)) or html.escape(type(e).__name__)
-            hint = ("<br><span class='muted'>常见原因：少于 24 个完整月份；中间缺了月份；月份不是 2026-01 这样的格式；"
-                    "\"预测到哪个月\"早于最后一个完整月份。</span>")
+            msg = html.escape(_english(str(e))) or html.escape(type(e).__name__)
+            hint = ("<br><span class='muted'>Common causes: fewer than 24 complete months; a month missing in the "
+                    "middle; months not written like 2026-01; 'Forecast until' earlier than the last complete month.</span>")
             sys.stderr.write(traceback.format_exc())
-            return self._send(form_page(data, as_of, days, until, lang, msg + hint))
+            return self._send(form_page(data, as_of, days, until, msg + hint))
         key = uuid.uuid4().hex
         RESULTS[key] = (ns, meta)
-        toolbar = (f"<div class='noprint box'><a class='btn' href='/download/{key}/report.html'>下载报告 Download report (HTML)</a>"
-                   f"<a class='btn' href='/download/{key}/forecast.csv'>下载预测表 Download table (CSV)</a>"
-                   f"<button onclick='window.print()'>打印 / 存为 PDF Print or save as PDF</button>"
-                   f"<a class='btn grey' href='/'>重新输入 New forecast</a>"
-                   f"<a class='btn red' href='/quit'>退出 Quit</a></div>")
+        toolbar = (f"<nav class='glass toolbar noprint'><div class='actions'>"
+                   f"<a class='btn primary' href='/download/{key}/report.html'>⬇ Download report (HTML)</a>"
+                   f"<a class='btn' href='/download/{key}/forecast.csv'>⬇ Forecast table (CSV)</a>"
+                   f"<button type='button' onclick='window.print()'>Print / save as PDF</button>"
+                   f"<a class='btn' href='/'>New forecast</a>"
+                   f"<a class='btn danger' href='/quit'>Quit</a></div></nav>")
         return self._send(report_html(ns, meta, toolbar))
 
 
@@ -419,7 +555,7 @@ def idle_watch():
 def selftest(outdir: str) -> int:
     os.makedirs(outdir, exist_ok=True)
     t = time.time()
-    ns, meta = compute(example_data(), "2023-11-24", 60, "2024-12", "both")
+    ns, meta = compute(example_data(), "2023-11-24", 60, "2024-12")
     rep = report_html(ns, meta)
     n_fig = rep.count("<figure>")
     if n_fig < 6:
@@ -466,9 +602,9 @@ def main():
     url = f"http://127.0.0.1:{port}/"
     print("=" * 60)
     print(APP_NAME)
-    print(f"已在浏览器打开：{url}  （如果没有自动打开，请把这个地址复制到浏览器）")
     print(f"Opened in your browser: {url}")
-    print("用完后在网页上点\"退出\"，或直接关闭这个窗口。 Press Quit on the page or close this window to stop.")
+    print("If the page did not open, copy this address into your browser.")
+    print("Press Quit on the page or close this window to stop.")
     print("=" * 60)
     threading.Thread(target=idle_watch, daemon=True).start()
     threading.Timer(0.8, lambda: webbrowser.open(url)).start()
