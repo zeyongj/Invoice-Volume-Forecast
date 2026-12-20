@@ -39,7 +39,7 @@ import pandas as pd  # noqa: E402
 import nb_engine  # noqa: E402
 
 APP_NAME = "Invoice Volume Forecast"
-VERSION = "1.2"
+VERSION = "1.3"
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 IDLE_EXIT_SECONDS = 4 * 3600
 RESULTS: dict = {}
@@ -238,7 +238,7 @@ def _english(msg: str) -> str:
     return s or msg
 
 
-def form_page(data_text: str = "", as_of: str = "", days: int = 60, until: str = "", error: str = "") -> str:
+def form_page(data_text: str = "", as_of: str = "", days: int = 90, until: str = "", error: str = "") -> str:
     today = dt.date.today()
     as_of = as_of or today.isoformat()
     until = until or f"{today.year + 1}-12"
@@ -304,7 +304,7 @@ def charts_html(ns) -> str:
 
 
 def comparison(ns) -> pd.DataFrame:
-    """Backtest error of each method plus the previous 4-model average (with the growth rule)."""
+    """Backtest error of each method, the equal-weight average of the same four, and the previous 4-model average."""
     bt, board = ns["bt"], ns["board"]
     if not len(bt):
         return pd.DataFrame()
@@ -315,6 +315,11 @@ def comparison(ns) -> pd.DataFrame:
         f = piv[OLD_AVG].mean(axis=1)
         e = (f - act) / act
         rows.append({"model": "PREVIOUS", "MAPE": e.abs().mean(), "bias": e.mean(), "tests": len(e)})
+    members = ns.get("ENSEMBLE_OF", [])
+    if members and all(m in piv for m in members):
+        f = piv[members].mean(axis=1)
+        e = (f - act) / act
+        rows.append({"model": "EQUAL", "MAPE": e.abs().mean(), "bias": e.mean(), "tests": int(e.notna().sum())})
     b = board[["model", "MAPE", "bias", "tests"]].copy()
     return pd.concat([b, pd.DataFrame(rows)], ignore_index=True).sort_values("MAPE").reset_index(drop=True)
 
@@ -329,7 +334,7 @@ def report_html(ns, meta: dict, toolbar: str = "") -> str:
     prev = cmp_df.set_index("model").loc["PREVIOUS"] if len(cmp_df) and "PREVIOUS" in set(cmp_df["model"]) else None
     naive = cmp_df.set_index("model").loc["Same month last year 去年同月"] \
         if len(cmp_df) and "Same month last year 去年同月" in set(cmp_df["model"]) else None
-    singles = cmp_df[~cmp_df["model"].isin([best, "PREVIOUS"])] if len(cmp_df) else cmp_df
+    singles = cmp_df[~cmp_df["model"].isin([best, "PREVIOUS", "EQUAL"])] if len(cmp_df) else cmp_df
     best_single = singles.iloc[0] if len(singles) else None
     nxt = fc.iloc[0]
 
@@ -348,7 +353,7 @@ def report_html(ns, meta: dict, toolbar: str = "") -> str:
     k2 = (f"<div class='glass kpi reveal'><div class='lab'>Next month · {nxt['month']}</div>"
           f"<div class='val v2'>{nxt['forecast']:,.0f}</div><div class='note'>95% range "
           f"{nxt['lower95']:,.0f} – {nxt['upper95']:,.0f}</div></div>")
-    k3 = (f"<div class='glass kpi reveal'><div class='lab'>Backtest error (1–6 months ahead)</div>"
+    k3 = (f"<div class='glass kpi reveal'><div class='lab'>Backtest error (1–{ns.get('MAX_H', 6)} months ahead)</div>"
           f"<div class='val v3'>{_fmt_pct(rec['MAPE'])}</div><div class='note'>average miss per month, "
           f"{int(rec['tests'])} test forecasts</div></div>") if rec is not None else ""
     head_en += (f"Next month ({nxt['month']}): about {nxt['forecast']:,.0f}, 95% range {nxt['lower95']:,.0f}–"
@@ -366,7 +371,9 @@ def report_html(ns, meta: dict, toolbar: str = "") -> str:
 
     def mname(m):
         if m == best:
-            return "★ Recommended: average of 4 methods (incl. SimPrior)"
+            return "★ Recommended: weighted average of 4 methods (incl. SimPrior)"
+        if m == "EQUAL":
+            return "Equal-weight average of the same 4 methods"
         if m == "PREVIOUS":
             return "Previous method: 4-method average (with the growth rule)"
         return PLAIN_NAMES.get(m, (m, m))[1]
@@ -388,8 +395,8 @@ def report_html(ns, meta: dict, toolbar: str = "") -> str:
         imp.append(f"Against simply copying last year's month: {naive['MAPE']:.1%} vs {rec['MAPE']:.1%}.")
     if rec is not None and best_single is not None and best_single["MAPE"] < rec["MAPE"]:
         imp.append(f"In this data's backtest the single method '{mname(best_single['model'])}' did better "
-                   f"({best_single['MAPE']:.1%}). We still use the average: with a few years of data the backtest "
-                   "winner is largely luck, and a fixed average was steadier in large tests.")
+                   f"({best_single['MAPE']:.1%}). We still combine the four methods: the backtest winner changes from period "
+                   "to period, and the weighted average already leans toward the methods that have done well.")
     n_tests = int(rec["tests"]) if rec is not None else 0
     n_orig = ns["bt"]["origin"].nunique() if len(ns["bt"]) else 0
     imp.append(f"Caution: these comparisons rest on {n_orig} starting points and {n_tests} forecasts, so small "
@@ -406,22 +413,27 @@ def report_html(ns, meta: dict, toolbar: str = "") -> str:
             "invoices are still being uploaded and the counts are not final (using them would pull the forecast down)."
             if len(skipped) else "")
 
+    _w = ns.get("ENS_W") or {}
+    _short = {"ETS": "exponential smoothing", "SARIMA": "seasonal ARIMA", "Theta": "Theta", "SimPrior": "SimPrior"}
+    weights_txt = (" (this run: " + ", ".join(f"{_short.get(k.split(' ')[0], k.split(' ')[0])} {v:.0%}" for k, v in _w.items()) + ")") if _w else ""
     tech = f"""
 <h3>1. Data used</h3>
 <p>{len(y)} complete months, {y.index[0]:%Y-%m} to {y.index[-1]:%Y-%m}.{left}</p>
 <h3>2. How the forecast is made (no maths needed)</h3>
-<p>Four methods each make a forecast and we take the plain average:</p>
+<p>Four methods each make a forecast and we take a weighted average{weights_txt}:</p>
 <ul><li><b>Exponential smoothing</b> — recent months count more, and the usual busy and quiet months are allowed for.</li>
 <li><b>Seasonal ARIMA</b> — projects the past pattern of ups and downs forward.</li>
 <li><b>Theta method</b> — blends the long-run trend with the latest level; a steady performer in international forecasting competitions.</li>
 <li><b>SimPrior (new)</b> — a model that first studied thousands of simulated invoice-volume histories (speed-ups,
 slowdowns, seasons, random noise) and then forecasts ours, like an experienced accountant who has seen many companies'
 books and is not thrown by the quirks of our few years of data.</li></ul>
-<p>Why an average instead of the "best" single method? Each method has blind spots and averaging cancels them out.
-With only a few years of data, the method that looks best in a backtest often changes from one period to the next;
-in 400 simulated tests a fixed average was more accurate than picking a winner each time.</p>
+<p>Why a weighted average instead of the "best" single method? Each method has blind spots and combining them
+cancels much of that out. The weights come from the backtest: methods that were more accurate count more. With only
+a few years of data the weights are pulled toward an equal split, because the backtest winner is then largely luck
+(in 400 simulated tests a fixed average beat picking a winner each time). In the backtest the weights were learned
+only from months already known at each starting point, so the accuracy figures below are fair.</p>
 <h3>3. How accurate it has been (backtest)</h3>
-<p>We pretended to stand at {n_orig} past months, forecast 1–6 months ahead using only the data available then, and
+<p>We pretended to stand at {n_orig} past months, forecast 1–{ns.get('MAX_H', 6)} months ahead using only the data available then, and
 compared with what really happened.</p>
 {cmp_table}
 <p>{' '.join(imp)}</p>
@@ -446,7 +458,7 @@ out because the future is harder to see. Plan on the forecast; use the high end 
 <section class='glass'><h2>Charts</h2>{charts_html(ns)}</section>
 <section class='glass'><h2>Forecast table</h2>{fc_table}</section>
 <section class='glass'><h2>Technical report for non-technical readers</h2>{tech}
-<p class='muted'>Method: equal-weight average of four methods (exponential smoothing, seasonal ARIMA, Theta, SimPrior);
+<p class='muted'>Method: weighted average of four methods (exponential smoothing, seasonal ARIMA, Theta, SimPrior), weights learned from the backtest;
 ranges come from the method's own backtest errors. Same code as the Colab notebook "Invoice Volume Simple Forecast",
 so the numbers match.</p></section>"""
     return page(body, "Invoice Volume Forecast Report")
@@ -487,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             return self._send(form_page())
         if path == "/example":
-            return self._send(form_page(example_data(), "2023-11-24", 60, "2024-12"))
+            return self._send(form_page(example_data(), "2023-11-24", 90, "2024-12"))
         if path == "/quit":
             self._send(page(header("Session ended") + "<section class='glass'><h2>Stopped</h2>"
                             "<p>The app has stopped. You can close this tab.</p></section>"))
@@ -513,9 +525,9 @@ class Handler(BaseHTTPRequestHandler):
         g = lambda k, d="": (q.get(k) or [d])[0]  # noqa: E731
         data, as_of, until = g("data"), g("as_of"), g("until")
         try:
-            days = int(g("days", "60") or 60)
+            days = int(g("days", "90") or 90)
         except ValueError:
-            days = 60
+            days = 90
         try:
             if not data.strip():
                 raise ValueError("Please paste the monthly counts first.")
@@ -555,7 +567,7 @@ def idle_watch():
 def selftest(outdir: str) -> int:
     os.makedirs(outdir, exist_ok=True)
     t = time.time()
-    ns, meta = compute(example_data(), "2023-11-24", 60, "2024-12")
+    ns, meta = compute(example_data(), "2023-11-24", 90, "2024-12")
     rep = report_html(ns, meta)
     n_fig = rep.count("<figure>")
     if n_fig < 6:

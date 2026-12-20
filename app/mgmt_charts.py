@@ -206,7 +206,7 @@ def management_charts(hist, partial, est_final, fcast, bt, board, chosen, as_of)
                     "method used by months ahead."))
 
         # 6. Track record: what it would have said one month ahead 回看：提前一个月的预测和实际
-        one = e[e["horizon"] == 1].sort_values("month")
+        one = e[e["horizon"] == 1].dropna(subset=["forecast", "actual"]).sort_values("month").iloc[-36:]
         if len(one):
             fig, ax = _plt.subplots(figsize=(11, 4.5))
             ax.plot(hist.index, hist.values, color=_C["hist"], lw=1.6, marker="o", ms=3, label="Actual")
@@ -217,7 +217,7 @@ def management_charts(hist, partial, est_final, fcast, bt, board, chosen, as_of)
             x0 = _pd.Timestamp(one["month"].min()) - _pd.DateOffset(months=6)
             ax.set_xlim(x0, hist.index[-1] + _pd.DateOffset(months=1))
             vis = _np.r_[hist[hist.index >= x0].values, one["forecast"].values]
-            ax.set_ylim(vis.min() * 0.97, vis.max() * 1.03)
+            ax.set_ylim(_np.nanmin(vis) * 0.97, _np.nanmax(vis) * 1.03)
             ax.yaxis.set_major_formatter(_THOUSANDS)
             ax.set_ylabel("Invoices per month")
             ax.set_title("Track record: one-month-ahead forecasts of the method used vs what happened")
