@@ -42,7 +42,10 @@ the same ordering holds in a pseudo-real-time replay (MAPE 3.9\% for DACC+,
 operational four-model average by SimPrior lowered its back-test error from
 3.6\% to 3.2\%, the same error as the pretrained foundation model
 Chronos-3 (3.2\%); with so few origins none of the real-data differences is
-statistically significant. On public data, the point combination
+statistically significant. On a 17-year extract of the same series
+(178 origins), weights learned from the back-test and shrunk toward equal
+lower the error of the average from 4.87\% to 4.34\% ($p<10^{-12}$),
+showing when estimated weights start to pay. On public data, the point combination
 generalises: on all 48,000 monthly series of the M4 competition DACC+
 reaches an overall weighted average (OWA) of 0.880 against 0.907 for the
 Theta benchmark and 0.915 for Comb (Wilcoxon $p<10^{-10}$), although
@@ -531,6 +534,53 @@ same back-test. No difference is significant.}
 \label{tab:chronos}
 \end{table}
 
+\paragraph{A longer history: when estimated weights pay.} The
+organisation later supplied a 17-year extract of the same series
+(December 2009 onwards), so the averaging question could be asked with
+enough origins to settle it. We re-ran the back-test of the four members
+(ETS, SARIMA, Theta, SimPrior) from 178 origins, 1--12 months ahead (2,070
+forecasts; months counted as complete only 90 days after they end). The
+fitted models themselves did not benefit from a shorter memory: training
+ETS, SARIMA and Theta on only the last 10, 8, 5 or 3 years changed the
+average's error by at most 0.05 points, never significantly. The weights
+did matter. We learned them on a grid of step $1/8$ by minimising the
+mean absolute percentage error of the combination and shrank them toward
+equal weights by $n/(n+24)$, where $n$ is the number of origins already
+evaluated; at each origin only errors on months observed by then were
+used, so the evaluation is out of sample. Table~\ref{tab:long} shows the
+result: the learned weights lower the error from 4.87\% to 4.34\% (11\%
+relative), are better at 134 of the 178 origins (Wilcoxon $p<10^{-12}$
+over origins) and cut the error of the 12-month total from 3.85\% to
+3.23\%. They settle at about 80\% on SimPrior, 14\% on ETS and 3\% each on
+SARIMA and Theta, and SimPrior alone is about as accurate (4.22\%). In the
+first 30 origins, where the history is short, the gain is small (0.25
+points) because the shrinkage keeps the weights near equal. So the
+equal-weight rule is the safe choice for a few years of data, as the
+literature suggests, but with many origins estimated weights pay, here
+mostly by finding the member that suits the series. SimPrior's design
+was fixed on the 35-month series, which overlaps the last three years of
+this extract; its earlier years were unseen.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+Months ahead & 1 & 12 & 1--12 \\
+\midrule
+ETS & 4.17 & 6.18 & 5.10 \\
+SARIMA & 4.47 & 7.61 & 5.78 \\
+Theta & 4.39 & 7.96 & 5.91 \\
+SimPrior & 3.76 & \textbf{4.96} & \textbf{4.22} \\
+\midrule
+Equal weights & 3.91 & 6.10 & 4.87 \\
+Learned weights & \textbf{3.73} & 5.23 & 4.34 \\
+\bottomrule
+\end{tabular}
+\caption{Real series, 17-year extract: MAPE (\%) by months ahead over 178
+origins. Weights are learned only from errors known at each origin.}
+\label{tab:long}
+\end{table}
+
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig_case_forecast.pdf}
@@ -666,7 +716,9 @@ nominal 95\%).
 \section{Discussion}
 
 The practical message is short. (1) With three years of monthly data,
-average a few damped models instead of letting a back-test pick one.
+average a few damped models instead of letting a back-test pick one; once
+there are many back-test origins, learn the weights and shrink them toward
+equal (Table~\ref{tab:long}).
 (2) Do not feed incomplete months to a model as they are, and do not
 replace them by point nowcasts either; if they are used, weigh them by how
 complete they are. (3) Report intervals that widen with the horizon and
@@ -707,7 +759,9 @@ The simulation design, including the shape of the growth slowdown and the
 delay process, is our own and may favour the proposed method, and
 SimPrior's training prior contains the simulation scenario; results on
 other data-generating processes may differ. The real-data evidence comes
-from one series and is not statistically significant. The pseudo-real-time
+from one organisation; on its 35-month series no difference is
+statistically significant, and the significant gain from learned weights
+comes from a longer extract of that same series. The pseudo-real-time
 replay re-creates the upload process from a fitted curve instead of
 archived vintages. Conformal intervals assume that past errors are
 representative of future ones, which failed on the real series during a
