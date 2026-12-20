@@ -188,8 +188,7 @@ Two building blocks were also tested on public data (scripts in `experiments/`):
 
 ```bibtex
 @misc{jin2026dacc,
-  title  = {When the Latest Months Are Incomplete: Delay-Aware Nowcasting and Conformal
-            Forecast Combination for Short Operational Count Series},
+  title  = {{DACC}: Forecasting Business Volumes from Incomplete Recent Months},
   author = {Jin, Zeyong},
   year   = {2026},
   note   = {Preprint}
