@@ -5,7 +5,7 @@
 \usepackage{amsmath}
 \usepackage{xcolor}
 
-\title{When the Latest Months Are Incomplete:\\ Delay-Aware Nowcasting and Conformal Forecast\\ Combination for Short Operational Count Series}
+\title{When the Latest Months Are Incomplete:\\ Delay-Aware Nowcasting and Conformal Forecast\\ Combination for Operational Count Series,\\ from Short to Long Histories}
 \author{Zeyong Jin}
 
 \begin{document}
@@ -14,38 +14,43 @@
 \begin{abstract}
 Back-office teams plan staffing from monthly document volumes, such as the
 number of supplier invoices an accounts-payable (AP) department processes.
-These series are short (often fewer than 40 months), they change slope as
-the business grows and matures, and their most recent months are still
-incomplete when the data are pulled, because documents keep being uploaded
-for weeks after a month ends. Common practice drops the immature months
-and lets a back-test pick one model. We study a simple alternative,
-\emph{Delay-Aware Conformal Combination} (DACC): the incomplete months are
-nowcast from the upload triangle with a chain-ladder estimator whose
-uncertainty is measured by leave-one-month-out errors; each nowcast is
-fused with the model's own forecast by inverse-variance weighting; the
-point forecast is an equal-weight combination of three damped or
-mean-reverting models; and the prediction intervals are conformal
-quantiles of horizon-normalised back-test errors. We also propose
-\emph{SimPrior}, a global ridge forecaster pre-trained on thousands of
-simulated series from a broad prior over trend changes, seasonality,
-business-day effects and persistent noise; it needs no fitting on the
-target series and serves as a fourth member (DACC+). In a Monte Carlo study
-on 400 synthetic series, DACC lowers the mean absolute scaled error by
-15\% relative to back-test selection (win rate 68\%, Holm-adjusted
+Depending on when a team digitised its workflow, it may have three years
+of such data or seventeen. Two difficulties are common to both: the
+series change slope as the business grows and matures, and their most
+recent months are still incomplete when the data are pulled, because
+documents keep being uploaded for weeks after a month ends. Common
+practice drops the immature months and lets a back-test pick one model. We
+study a simple alternative, \emph{Delay-Aware Conformal Combination}
+(DACC): the incomplete months are nowcast from the upload triangle with a
+chain-ladder estimator whose uncertainty is measured by
+leave-one-month-out errors; each nowcast is fused with the model's own
+forecast by inverse-variance weighting; the point forecast is a
+combination of damped or mean-reverting models; and the prediction
+intervals are conformal quantiles of horizon-normalised back-test errors.
+We also propose \emph{SimPrior}, a global ridge forecaster pre-trained on
+thousands of simulated series from a broad prior over trend changes,
+seasonality, business-day effects and persistent noise; it needs no
+fitting on the target series and serves as an extra member (DACC+).
+\emph{Short histories.} In a Monte Carlo study on 400 synthetic 40-month
+series, an equal-weight DACC lowers the mean absolute scaled error by 15\%
+relative to back-test selection (win rate 68\%, Holm-adjusted
 $p<10^{-4}$) and attains nominal 95\% coverage; adding SimPrior lowers it
 by a further 1.7\% (win rate 61\%, $p<10^{-6}$). Inserting nowcasts
 naively is harmful (+15\% error), using incomplete counts as they are is
 worse (+28\%), and the fusion step closes about one quarter of the gap to
 an oracle that knows the final counts. On a proprietary 35-month AP series
 the same ordering holds in a pseudo-real-time replay (MAPE 3.9\% for DACC+,
-4.4\% for DACC, 6.1\% for selection), and replacing the weakest member of an
-operational four-model average by SimPrior lowered its back-test error from
-3.6\% to 3.2\%, the same error as the pretrained foundation model
-Chronos-3 (3.2\%); with so few origins none of the real-data differences is
-statistically significant. On a 17-year extract of the same series
-(178 origins), weights learned from the back-test and shrunk toward equal
-lower the error of the average from 4.87\% to 4.34\% ($p<10^{-12}$),
-showing when estimated weights start to pay. On public data, the point combination
+4.4\% for DACC, 6.1\% for selection), and an operational four-model average
+with SimPrior has the same back-test error as the pretrained foundation
+model Chronos-3 (3.2\%); with so few origins none of the real-data
+differences is statistically significant. \emph{A long history.} On a
+17-year extract of the same series (178 origins, 2,070 forecasts) the
+picture sharpens. Equal weights are no longer best: weights learned from
+the back-test and shrunk toward equal, which settle mostly on SimPrior,
+lower the error of the average from 4.87\% to 4.34\% (Wilcoxon
+$p<10^{-12}$ over origins), and the average is now clearly more accurate
+than Chronos-3 (4.34\% vs 4.71\%, $p<10^{-5}$). Training the models on
+only recent years does not help. \emph{Public data.} The point combination
 generalises: on all 48,000 monthly series of the M4 competition DACC+
 reaches an overall weighted average (OWA) of 0.880 against 0.907 for the
 Theta benchmark and 0.915 for Comb (Wilcoxon $p<10^{-10}$), although
@@ -58,18 +63,18 @@ is competitive. Code and a synthetic surrogate data set are released.
 
 \section{Introduction}
 
-Many operational forecasts are made from data that nobody would call
-``big''. An AP department that has digitised its workflow three years ago
-has about 36 monthly totals; a planner wants next year's volume, by month,
-with a range, to decide on hiring and on the capacity of outsourced
-scanning. Two features make this harder than a textbook exercise.
+Many operational forecasts are made from monthly totals kept by a single
+department. An AP team that digitised its workflow three years ago has
+about 36 of them; one that did so in 2009 has more than 200. In both cases
+a planner wants next year's volume, by month, with a range, to decide on
+hiring and on the capacity of outsourced scanning. Two features make this
+harder than a textbook exercise, and a third depends on how much history
+there is.
 
-First, the series is short and non-stationary. Volume tends to grow with
-the client portfolio and then flatten as the portfolio matures, so a
-model that extrapolates the average historical slope over-forecasts
-exactly when growth slows down. With 24--36 observations there is little
-room to learn which model is right, and the winner of a back-test is
-largely an accident of the evaluation window.
+First, the series is non-stationary. Volume tends to grow with the client
+portfolio and then flatten as the portfolio matures, so a model that
+extrapolates the average historical slope over-forecasts exactly when
+growth slows down.
 
 Second, the most recent months are \emph{right-truncated}. Documents
 belonging to a month are uploaded over several weeks around and after the
@@ -81,6 +86,15 @@ forecaster no longer sees the last two or three months, which are the
 most informative about a change in trend, and must forecast two or three
 steps further ahead.
 
+Third, how a forecaster should combine models depends on the length of
+the history. With 24--36 observations there is little room to learn which
+model is right: the winner of a back-test is largely an accident of the
+evaluation window, and an equal-weight average is the safe choice
+\citep{smith2009simple}. With many years there are enough back-test
+origins to estimate combination weights reliably, and to tell a strong
+pretrained model from a merely competitive one. We therefore report short
+and long histories separately, on the same organisation's series.
+
 The same structure appears in epidemiological surveillance, where it is
 handled by \emph{nowcasting} reporting delays
 \citep{lawless1994adjustments,hohle2014bayesian,mcgough2020nowcasting},
@@ -91,13 +105,15 @@ It has received little attention in operational forecasting of business
 volumes, where the go-to tools are exponential smoothing, ARIMA and
 back-test selection.
 
-This paper makes four modest contributions.
+This paper makes the following modest contributions.
 \begin{itemize}
 \item We frame monthly document-volume forecasting as forecasting with
   right-truncated observations and describe a light-weight pipeline
   (DACC) that combines a chain-ladder nowcast, an inverse-variance fusion
   of the nowcast with the forecast, an equal-weight combination of damped
-  models and horizon-wise conformal intervals.
+  models and horizon-wise conformal intervals; the combination weights are
+  equal for short histories and learned from the back-test, with
+  shrinkage toward equal, once the history is long.
 \item We show, in a 400-series Monte Carlo study designed to mimic the
   setting, that most of the gain comes from replacing back-test selection
   by combination; that plugging point nowcasts into the training series
@@ -109,8 +125,10 @@ This paper makes four modest contributions.
   Added to the combination it improves accuracy in the simulation and on
   the real series.
 \item We report a case study on a real AP invoice series with scale-free
-  metrics only, including a pseudo-real-time replay of the upload process,
-  and state plainly where the evidence is weak.
+  metrics only: on its 35-month version, including a pseudo-real-time
+  replay of the upload process, where the evidence is weak, and on a
+  17-year extract with 178 back-test origins, where learned weights and
+  the comparison with Chronos-3 become statistically clear.
 \item We test the components on public data: the point combination on
   all 48,000 M4 monthly series, and the nowcasting and fusion steps on a
   real reporting triangle with 15,500 nowcasts, including where they fail.
@@ -219,7 +237,9 @@ weighted least-squares regression on a linear trend, two Fourier pairs and
 the log number of business days, with recency weights (half-life 18
 months) and the slope damped geometrically ($\phi=0.97$) over the
 horizon. All three either damp or shrink the trend, which is what a short
-series whose growth is slowing needs. No weights are estimated.
+series whose growth is slowing needs. No weights are estimated for short
+histories; with a long history we learn them from the back-test and
+shrink them toward equal (Section~\ref{sec:long}).
 
 \paragraph{4. Conformal intervals.} We run a rolling-origin back-test of
 the combination over the last eight origins (horizons 1--6), compute log
@@ -289,7 +309,7 @@ correction; on the case study, the HLN-corrected Diebold--Mariano test per
 horizon. Models are implemented with statsmodels and scikit-learn
 \citep{seabold2010statsmodels,pedregosa2011scikit}.
 
-\section{Results}
+\section{Results on Short Histories}
 \label{sec:results}
 
 \begin{table}[t]
@@ -516,7 +536,7 @@ substitute another model under its name.
 \centering\small
 \begin{tabular}{lcc}
 \toprule
-Months ahead & 4-model average & Chronos-3 (small) \\
+Months ahead & 4-model avg. & Chronos-3 (small) \\
 \midrule
 1 & \textbf{2.35} & 2.59 \\
 2 & 2.47 & \textbf{2.17} \\
@@ -534,12 +554,17 @@ same back-test. No difference is significant.}
 \label{tab:chronos}
 \end{table}
 
-\paragraph{A longer history: when estimated weights pay.} The
-organisation later supplied a 17-year extract of the same series
+\section{Results on a Long History}
+\label{sec:long}
+
+The organisation later supplied a 17-year extract of the same series
 (December 2009 onwards), so the averaging question could be asked with
 enough origins to settle it. We re-ran the back-test of the four members
-(ETS, SARIMA, Theta, SimPrior) from 178 origins, 1--12 months ahead (2,070
-forecasts; months counted as complete only 90 days after they end). The
+of the operational average (ETS, SARIMA, Theta, SimPrior) from 178
+origins, 1--12 months ahead (2,070 forecasts; the last month used is the
+latest one at least 60 days old). Only scale-free results are reported.
+
+\paragraph{History length and combination weights.} The
 fitted models themselves did not benefit from a shorter memory: training
 ETS, SARIMA and Theta on only the last 10, 8, 5 or 3 years changed the
 average's error by at most 0.05 points, never significantly. The weights
@@ -561,6 +586,20 @@ mostly by finding the member that suits the series. SimPrior's design
 was fixed on the 35-month series, which overlaps the last three years of
 this extract; its earlier years were unseen.
 
+\paragraph{Chronos on the long extract.} On the short series the
+learned-weight average and Chronos-3 were indistinguishable
+(Table~\ref{tab:chronos}). With 178 origins the difference becomes
+clear. On the same 2,070 forecasts, Chronos-3 (small, zero-shot, median
+forecast) has a MAPE of 4.71\% against 4.34\% for the learned-weight
+average. The average is closer on 56\% of the forecasts and has the lower
+mean error at 115 of the 178 origins (Wilcoxon $p=7.7\times10^{-6}$ over
+origins, $p=6.8\times10^{-11}$ over forecasts; sign test over origins
+$p=1.2\times10^{-4}$). It is ahead at every horizon from 1 to 11 months
+and level at 12 months (Table~\ref{tab:long}). Chronos ran 0.8\% low on
+average. So a large pretrained model matched our average when only a few
+origins could be scored, but with a long history the average, which is
+dominated by the series-specific prior, is more accurate.
+
 \begin{table}[t]
 \centering\small
 \begin{tabular}{lccc}
@@ -574,10 +613,14 @@ SimPrior & 3.76 & \textbf{4.96} & \textbf{4.22} \\
 \midrule
 Equal weights & 3.91 & 6.10 & 4.87 \\
 Learned weights & \textbf{3.73} & 5.23 & 4.34 \\
+\midrule
+Chronos-3 (small)$^\dagger$ & 4.09 & 5.23 & 4.71 \\
 \bottomrule
 \end{tabular}
 \caption{Real series, 17-year extract: MAPE (\%) by months ahead over 178
-origins. Weights are learned only from errors known at each origin.}
+origins. Weights are learned only from errors known at each origin.
+$^\dagger$From the notebook's run on the same origins and forecasts, where
+the learned-weight average scored 3.72, 5.19 and 4.34.}
 \label{tab:long}
 \end{table}
 
@@ -745,14 +788,19 @@ would also make the comparison reproducible by others.
 
 \section{Conclusion}
 
-Short operational count series whose latest months are incomplete are
-common and are usually handled by dropping data and selecting a model.
+Operational count series whose latest months are incomplete are
+common, whether a team has three years of data or seventeen, and are
+usually handled by dropping data and selecting a model.
 A delay-aware, conformal, equal-weight combination is a simple
 alternative that, in our experiments, is more accurate than selection and
 better calibrated than constant bands, while treating incomplete months
 with appropriate caution. A small model pre-trained on simulated series
 of the same kind improves the combination further, in simulation and on
-the real series.
+the real series. With a long history the equal weights can be replaced by
+weights learned from the back-test and shrunk toward equal; on 17 years of
+the real series this lowered the error by 11\% and made the average
+clearly more accurate than a large pretrained model it had only tied on
+the short series.
 
 \section*{Limitations}
 The simulation design, including the shape of the growth slowdown and the
