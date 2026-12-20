@@ -58,7 +58,10 @@ SimPrior alone is worse than Naive2 there. On a public reporting triangle
 of German COVID-19 hospitalisations, the chain-ladder nowcast cuts the
 error of the latest week from 35\% to 6.6\%, but fusing it with a model
 forecast makes it worse (7.6\%): fusion pays only when the model forecast
-is competitive. Code and a synthetic surrogate data set are released.
+is competitive. Against the real-time nowcasts of nine published models
+archived by the German Hospitalization Nowcast Hub, this classic
+chain-ladder matches the best of them (MAPE 5.6\% vs 5.7\%, not
+significant) and is better than five. Code and a synthetic surrogate data set are released.
 \end{abstract}
 
 \section{Introduction}
@@ -756,6 +759,60 @@ checks this on past errors is a natural extension. The intervals of all
 methods are too narrow on this volatile series (86--87\% coverage for a
 nominal 95\%).
 
+\paragraph{Against published nowcasting models.} The same Hub archived
+the real-time nowcasts that research teams submitted, so the
+chain-ladder step can be set against methods built for reporting delays,
+including Bayesian and spline models \citep{wolffram2023collaborative}.
+We used every Monday of the Hub's evaluation period (22 November 2021 to
+25 April 2022, 23 dates) and its targets: 7-day sums for the 23 series
+ending 1, 8, 15 and 22 days before the forecast date, 2,116 nowcasts in
+all, scored against the counts reported within 80 days. For our methods
+we used a lag grid aligned with the forecast day and only increments
+reported by that day. Table~\ref{tab:hub} gives each model's median
+against the truth. The classic chain-ladder has a MAPE of 5.6\%, level
+with the Hub's mean and median ensembles (5.7\%) and the best single
+model (RIVM, 5.8\%); the differences are not significant (Wilcoxon over
+forecast dates, $p\ge0.39$). It is more accurate than five of the other
+models ($p<0.05$) and its 95\% intervals cover 94\% of the truths, against
+37--85\% for the published models. Fusion again does not help (5.9\%,
+worse than the chain-ladder at 20 of 23 dates, $p=10^{-4}$). We read this
+as a simple, classical estimator matching specialised models on their
+own data, not as a new method winning. Two caveats favour us: our
+nowcasts were computed after the fact from the Hub's processed triangle,
+which moves negative corrections to earlier days, whereas the teams
+submitted live and had to cope with data problems as they happened; and
+the chain-ladder settings were fixed in the experiment above, on a
+period that contains this one.
+
+\begin{table}[t]
+\centering\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lccc}
+\toprule
+Method & MAPE & 95\% cov. & $p$ vs CL \\
+\midrule
+Chain-ladder (ours) & \textbf{5.6} & 94 & -- \\
+Fused (ours) & 5.9 & 94 & $10^{-4}$ \\
+\midrule
+Hub mean ensemble & 5.7 & 77 & 0.96 \\
+Hub median ensemble & 5.7 & 69 & 0.85 \\
+RIVM & 5.8 & 57 & 0.39 \\
+LMU & 6.7 & 45 & 0.052 \\
+SU & 6.7 & 67 & $5\times10^{-4}$ \\
+Epiforecasts & 6.8 & 62 & 0.021 \\
+KIT & 7.7 & 85 & $10^{-4}$ \\
+SZ & 8.3 & 37 & $7\times10^{-7}$ \\
+ILM$^\ast$ & 5.2 & 70 & 0.022 \\
+\bottomrule
+\end{tabular}
+\caption{Real-time nowcasts archived by the German Hospitalization
+Nowcast Hub versus our chain-ladder on the same 2,116 targets (MAPE of
+the median, \%; empirical 95\% coverage, \%; Wilcoxon test over the 23
+forecast dates). $^\ast$ILM submitted 574 of the nowcasts; on those the
+chain-ladder scores 3.3\%.}
+\label{tab:hub}
+\end{table}
+
 \section{Discussion}
 
 The practical message is short. (1) With three years of monthly data,
@@ -780,7 +837,8 @@ does not on an epidemic reporting triangle). Stronger evidence would require man
 series with their upload logs (e.g.\ several departments or clients),
 archived data vintages so that the real-time replay does not need a
 simulated delay process, and comparison with Bayesian nowcasting models
-\citep{hohle2014bayesian,mcgough2020nowcasting} and with
+\citep{hohle2014bayesian,mcgough2020nowcasting} on business data (we
+could compare with them only on an epidemic triangle) and with
 hierarchical or cross-learned forecasters that pool information across
 series. A public benchmark of monthly business series (e.g.\ the monthly
 subsets of the M competitions) with artificially truncated recent months

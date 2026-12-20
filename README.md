@@ -121,6 +121,7 @@ python experiments/run_simulation.py --n 400       # ~13 min on 4 cores -> resul
 python experiments/run_simulation.py --n 200 --scenario shifted --out results/shifted
 python experiments/run_case_study.py               # synthetic surrogate -> results/case_study/
 python experiments/make_figures.py                 # -> paper/figures/
+python experiments/run_nowcast_hub.py PATH_TO_HUB  # public nowcasting comparison (clone KITmetricslab/hospitalization-nowcast-hub first)
 cd paper && latexmk -pdf main.tex                  # -> paper/main.pdf
 pytest -q                                          # unit tests
 ```
